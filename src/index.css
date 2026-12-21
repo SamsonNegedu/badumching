@@ -6916,3 +6916,10 @@ kbd.key {
   .check.ticked { animation: tick-spring 320ms cubic-bezier(0.3, 1.4, 0.5, 1); }
 }
 .today-split .goal-strip, .today-board .gb-back { display: none; }
+.gb-habits { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.gb-habits li { display: flex; justify-content: space-between; gap: 12px; }
+.gb-habit-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.gb-notes { margin-top: 20px; }
+.gb-note { margin: 4px 0; font-family: var(--body-serif); font-style: italic; }
+.gb-note span { font-style: normal; color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.today-rewards { margin: -6px 0 0; color: var(--muted); font-family: var(--body-serif); font-style: italic; }

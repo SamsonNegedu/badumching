@@ -1,4 +1,4 @@
-import type { Block, BlockType, DayKey, GanttTask, List, Routine, RoutineDay, Theme, Week } from './types'
+import type { Block, BlockType, DayKey, GanttTask, List, Routine, RoutineDay, Theme, Week, Mood } from './types'
 import { DAY_KEYS, GOAL_MARKERS, goalMarkerOf } from './types'
 import { useSync } from './sync'
 import { newBlock, nextHue, useStore, type BlockRef, type Loc } from './store'
@@ -2323,11 +2323,12 @@ const RAW_SPECS: ToolSpec[] = [
         rest: { type: 'string', enum: ['tomorrow', 'notes', 'keep'], description: 'Where the rest of the day\'s open to-dos go. Defaults to tomorrow; on Friday and at the weekend that means Notes.' },
         day: { type: 'string', description: 'The day to close: Monday…Friday, Weekend, today, tomorrow. Defaults to today.' },
         journal: { type: 'string', description: 'A line for today\'s journal entry. Optional; the entry opens either way when there is a journal page.' },
+        mood: { type: 'string', enum: ['great', 'ok', 'rough'], description: 'How the day went, when the user said. Recorded as the day\'s check-in. Never guess it.' },
         confirmed: { type: 'boolean', description: 'true to go ahead. Leave it out to get the plan read back first.' },
       },
     },
     annotations: { consequentialHint: true },
-    execute: ({ done, rest, day, journal, confirmed }) => {
+    execute: ({ done, rest, day, journal, confirmed, mood }) => {
       const { data } = useStore.getState()
       const today = dayKeyForToday()
       if (!str(day).trim() && !weekBegun()) throw new ToolError('Next week is on the board ahead of time, so there is no today on it yet. Say which day to close.')
@@ -2357,6 +2358,10 @@ const RAW_SPECS: ToolSpec[] = [
       else if (toKey) lines.push(`- ${going ? 'Moved' : 'Move'} ${open.length} to ${DAY_LABEL[toKey]}: ${names(open)}${weekEnds && mode === 'tomorrow' ? ' (the week is ending, so they wait in Notes)' : ''}`)
       else lines.push(`- ${open.length} open to-do${open.length === 1 ? ' stays' : 's stay'} on ${label}: ${names(open)}`)
       if (stays.length) lines.push(`- ${stays.length} meeting${stays.length === 1 ? '' : 's'} or repeating to-do${stays.length === 1 ? '' : 's'} stay put`)
+      const m = str(mood).trim().toLowerCase()
+      if (m && m !== 'great' && m !== 'ok' && m !== 'rough') throw new ToolError('mood must be great, ok, or rough.')
+      if (m) lines.push(`- ${going ? 'Checked in' : 'Check in'}: ${m}`)
+      else if (!data.week.checkins?.[dayKey]) lines.push('- No check-in yet: ask how the day went (great, ok or rough) and pass mood')
       if (journalPage) lines.push(`- ${going ? 'Opened' : 'Open'} today's entry in ${journalPage.name}${line ? ` with "${line}"` : ''}`)
       else if (line) lines.push('- There is no journal page to write in (create_page can make one)')
       if (!going) {
@@ -2366,6 +2371,7 @@ const RAW_SPECS: ToolSpec[] = [
 
       const store = useStore.getState()
       if (finished.length) store.setDoneMany(finished.map((f) => f.ref), true)
+      if (m) store.setCheckin(dayKey, { mood: m as Mood })
       if (toKey && open.length) store.moveMany(open.map((f) => f.ref), { kind: 'day', day: toKey })
       if (journalPage) {
         const entry = openEntry(journalPage.id, toISODate(new Date()))

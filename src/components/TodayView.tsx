@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
+import { goalById } from '../goals'
+import { plainText } from '../text'
 import { activeGoal } from '../board'
 import { checkinDue, clockOf, dayKeyOf, dayShare, missedCheckin } from '../daily'
 import { journalLine } from '../journal'
@@ -31,6 +33,14 @@ export function TodayView() {
   const live = toISODate(now) >= data.week.start
   const hours = day === 'weekend' ? (data.settings.weekendHours ?? data.settings.dayHours ?? DEFAULT_DAY_HOURS) : (data.settings.dayHours ?? DEFAULT_DAY_HOURS)
   const missed = live ? missedCheckin(data, day) : undefined
+  const rewards = [
+    ...new Set(
+      (data.week.days[day] ?? []).flatMap((it) => {
+        const r = it.goalId ? goalById(data, it.goalId)?.block.children?.find((c) => c.type === 'reward') : undefined
+        return r ? [plainText(r.text)] : []
+      }),
+    ),
+  ]
 
   const assistantOpen = useStore((s) => s.assistantOpen)
   const goal = wide && !assistantOpen ? activeGoal(data, toISODate(now)) : undefined
@@ -52,6 +62,9 @@ export function TodayView() {
         />
       ) : (
         <p className="today-empty">Next week is up already. Plan it on This Week.</p>
+      )}
+      {live && rewards.length > 0 && (
+        <p className="today-rewards">Today moves you toward: {rewards.join(' · ')}</p>
       )}
       {missed && <Checkin day={missed} label={`How did ${DAY_NAME[missed]} go?`} />}
       {live && checkinDue(data.settings, day, clockOf(now)) && <Checkin day={day} label="How did today go?" />}
