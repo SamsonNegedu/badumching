@@ -12,6 +12,12 @@ export interface StorageAdapter {
 
 const KEY = 'badumching:data'
 
+/** Size of the last save, in characters; browsers allow about 5 million per site. */
+let savedChars = 0
+export const savedSize = () => savedChars
+/** Past this, warn that photos are filling the browser's room (about 80% of the usual limit). */
+export const NEAR_FULL = 4_000_000
+
 export const localStorageAdapter: StorageAdapter = {
   async load() {
     try {
@@ -22,7 +28,9 @@ export const localStorageAdapter: StorageAdapter = {
     }
   },
   async save(data) {
-    localStorage.setItem(KEY, JSON.stringify(data))
+    const raw = JSON.stringify(data)
+    localStorage.setItem(KEY, raw)
+    savedChars = raw.length
   },
 }
 

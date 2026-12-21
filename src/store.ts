@@ -22,7 +22,7 @@ import type {
   Checkin,
 } from './types'
 import { DAY_KEYS } from './types'
-import { storage } from './storage'
+import { NEAR_FULL, savedSize, storage } from './storage'
 import { earlyRollover, emptyWeek, orderDays, parseISODate, rolloverIfNeeded, stampRoutines, toISODate, trimRoutine, weekStart } from './week'
 import { meetingMinutes } from './capacity'
 import { textLength } from './text'
@@ -629,10 +629,20 @@ export const useStore = create<Store>((set, get) => {
 
   const FULL = 'This browser’s storage is full, so that change was not saved. Remove a photo or two.'
   /** Save, and say so when the browser has no room left (photos are the usual reason). */
+  const NEAR = 'This browser’s storage is nearly full, mostly from photos. Turn on sync so photos move to your server, or remove a few.'
+  let warnedNear = false
   const persist = (data: AppData) =>
-    storage.save(data).catch(() => {
-      if (get().notice?.text !== FULL) get().notify(FULL)
-    })
+    storage
+      .save(data)
+      .then(() => {
+        if (!warnedNear && savedSize() > NEAR_FULL) {
+          warnedNear = true
+          get().notify(NEAR)
+        }
+      })
+      .catch(() => {
+        if (get().notice?.text !== FULL) get().notify(FULL)
+      })
 
   const update = (fn: (d: AppData) => AppData, key?: string) => {
     const before = get().data
