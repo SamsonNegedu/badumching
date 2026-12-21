@@ -140,3 +140,11 @@
 | AC | PR | Proof |
 | --- | --- | --- |
 | AC-68, AC-77 | later, not in v1 | n/a |
+| AC-1, AC-23 | #17 | src/board.test.ts "reads target, cover, rewards and phases" |
+| AC-3, AC-24, AC-26 | #17 | src/board.test.ts "computes phase progress" |
+| AC-8, AC-9, AC-10 | #17 | src/board.test.ts weekSteps suite; src/webmcp.test.ts "proposes this week's steps without placing them" |
+| AC-21, AC-100 | existing | src/sync.test.ts, src/merge.test.ts (generic per-block sync and journal merge) |
+| AC-22, AC-25, AC-28 | #17 | src/board.test.ts "board merges" suite |
+| AC-29 | #17 | src/board.test.ts "reads a goal saved before the board existed" |
+| AC-12..AC-20 | #17 | src/webmcp.test.ts reward board tool suites |
+| AC-27 | deferred to #2 | covers bucket upload belongs with the board UI; tools accept https covers only |

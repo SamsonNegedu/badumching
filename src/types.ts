@@ -1,9 +1,10 @@
 /**
  * `rule` is a divider: a line across the page with no text of its own. `calendar` is a month
  * calendar dropped into a page: it holds no text either, and shows the page's dated items (its
- * `schedule`), so a page keeps one.
+ * `schedule`), so a page keeps one. `reward` and `phase` sit under a goal: what reaching it brings,
+ * and the stages on the way.
  */
-export type BlockType = 'todo' | 'bullet' | 'number' | 'toggle' | 'h1' | 'h2' | 'text' | 'image' | 'table' | 'goal' | 'rule' | 'calendar'
+export type BlockType = 'todo' | 'bullet' | 'number' | 'toggle' | 'h1' | 'h2' | 'text' | 'image' | 'table' | 'goal' | 'rule' | 'calendar' | 'reward' | 'phase'
 
 /** Where a line's text sits; absent → left. */
 export type Align = 'center' | 'right'
@@ -48,6 +49,12 @@ export interface Block {
   hue?: number
   /** The goal this item serves, by the goal block's id. Optional; most items have none. */
   goalId?: string
+  /** The phase (a `phase` block under its goal) this step belongs to. */
+  phaseId?: string
+  /** Goals only: ISO date to reach it by. A goal's cover picture is its `src`. */
+  target?: string
+  /** Rewards only: one line on why it matters. Plain text, never HTML. */
+  detail?: string
   /** Prep to-dos: the meeting (its eventId) this one prepares for, so it is never added twice. */
   prepFor?: string
 }
