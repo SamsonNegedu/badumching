@@ -57,6 +57,12 @@ export interface Block {
   pos?: number
   /** Goals only: minutes a week set aside for it. */
   budget?: number
+  /** To-dos: the smallest version that still counts ("5 flashcards"). */
+  min?: string
+  /** To-dos: done by its smallest version. */
+  minDone?: boolean
+  /** To-dos placed on a day: the time of day it is planned for, HH:MM. */
+  at?: string
   /** Rewards and goals: one line on why it matters. Plain text, never HTML. */
   detail?: string
   /** Prep to-dos: the meeting (its eventId) this one prepares for, so it is never added twice. */
@@ -123,6 +129,16 @@ export interface Week {
   reviewed?: boolean
   /** One line under the title: what this week is for. */
   intention?: string
+  /** End-of-day check-ins, by day. */
+  checkins?: Partial<Record<DayKey, Checkin>>
+}
+
+export type Mood = 'great' | 'ok' | 'rough'
+
+export interface Checkin {
+  mood?: Mood
+  /** True when the person waved the check-in away; it is not offered again. */
+  skipped?: boolean
 }
 
 export type PageKind = 'list' | 'doc' | 'journal' | 'board' | 'gantt' | 'social'

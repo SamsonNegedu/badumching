@@ -1042,7 +1042,7 @@ export function BlockItem({ block, siblings, loc, parentId, footer, hideChildren
               if (e.shiftKey || e.metaKey || e.ctrlKey || !loc) return
               // Part of a selection: one checkbox speaks for all of them.
               if (isSelected && selected.length > 1) setDoneMany(selected, !block.done)
-              else updateBlock(loc, block.id, { done: !block.done }, parentId)
+              else updateBlock(loc, block.id, { done: !block.done, minDone: undefined }, parentId)
             }}
           >
             {block.done && (
@@ -1110,6 +1110,18 @@ export function BlockItem({ block, siblings, loc, parentId, footer, hideChildren
                 onClick={() => setTypeMenu(true)}
               >
                 {goal.name}
+              </button>
+            )}
+            {block.type === 'todo' && block.min && (
+              <button
+                className={'min-chip' + (block.minDone ? ' on' : '')}
+                title={block.minDone ? 'Done by its smallest version. Click to undo.' : 'Do just this and it counts as done.'}
+                aria-pressed={!!block.minDone}
+                disabled={!loc}
+                onClick={() => loc && updateBlock(loc, block.id, block.minDone ? { done: false, minDone: false } : { done: true, minDone: true }, parentId)}
+              >
+                {block.minDone ? '✓ ' : 'or just: '}
+                {block.min}
               </button>
             )}
             {block.type === 'goal' && <span className="goal-readout">{goalReadout}</span>}

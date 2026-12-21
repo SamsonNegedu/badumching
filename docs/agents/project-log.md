@@ -3,3 +3,4 @@
 - 2026-12-21: user asked for fewer PRs; tickets are grouped into about 7 PRs (logic first, then UI after mocks are approved).
 - 2026-12-21: #1 + #4 + #5, AC-1,3,8-10,12-26,28,29 -> PR #17 on main; open. AC-27 and paste support for reward/phase deferred to #2 (belong with board UI).
 - 2026-12-21: #2 + #3, AC-2..7,27,37,49-56 -> PR #18 on main; merged per user. AC-5, AC-51 amended to what shipped. Follow-up: phase celebration reuses week copy; dark/Modern not screenshotted.
+- 2026-12-21 #7 #8 #16: Today screen, smallest versions, check-in, goal-linked journal (PR #21 on main). Deferred: habits/notes on board UI, reward line per Today item, close_day check-in, mood pattern in review, weekend check-in after early rollover.

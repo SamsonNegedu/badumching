@@ -1,0 +1,92 @@
+import { useEffect, useState } from 'react'
+import { useStore } from '../store'
+import { activeGoal } from '../board'
+import { checkinDue, clockOf, dayKeyOf, dayShare, missedCheckin } from '../daily'
+import { journalLine } from '../journal'
+import { DEFAULT_DAY_HOURS } from '../capacity'
+import { toISODate } from '../week'
+import type { DayKey, Mood } from '../types'
+import { TodoSection } from './TodoSection'
+import { GoalStrip } from './WeekView'
+
+const DAY_NAME: Record<Exclude<DayKey, 'notes'>, string> = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', weekend: 'the weekend' }
+const MOODS: [Mood, string][] = [
+  ['great', 'Great'],
+  ['ok', 'OK'],
+  ['rough', 'Rough'],
+]
+
+/** Today on one screen: the nearest goal, today's list, and the evening check-in. */
+export function TodayView() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(t)
+  }, [])
+  const data = useStore((s) => s.data)
+  const day = dayKeyOf(now)
+  const live = toISODate(now) >= data.week.start
+  const hours = day === 'weekend' ? (data.settings.weekendHours ?? data.settings.dayHours ?? DEFAULT_DAY_HOURS) : (data.settings.dayHours ?? DEFAULT_DAY_HOURS)
+  const missed = live ? missedCheckin(data, day) : undefined
+
+  return (
+    <div className="today-view">
+      <header className="today-head">
+        <h1>Today</h1>
+        <span className="today-date">{now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+      </header>
+      <GoalStrip />
+      {live ? (
+        <TodoSection title={DAY_NAME[day]} blocks={data.week.days[day]} loc={{ kind: 'day', day }} capacity={hours * 60} className="today-list" />
+      ) : (
+        <p className="today-empty">Next week is up already. Plan it on This Week.</p>
+      )}
+      {missed && <Checkin day={missed} label={`How did ${DAY_NAME[missed]} go?`} />}
+      {live && checkinDue(data.settings, day, clockOf(now)) && <Checkin day={day} label="How did today go?" />}
+    </div>
+  )
+}
+
+function Checkin({ day, label }: { day: Exclude<DayKey, 'notes'>; label: string }) {
+  const data = useStore((s) => s.data)
+  const setCheckin = useStore((s) => s.setCheckin)
+  const [note, setNote] = useState('')
+  const [noJournal, setNoJournal] = useState(false)
+  const done = data.week.checkins?.[day]
+  const goal = activeGoal(data, toISODate(new Date()))
+  if (done?.skipped) return null
+  if (done?.mood) {
+    const share = goal ? dayShare(data, goal.id, day) : 0
+    return (
+      <section className="checkin done" aria-live="polite">
+        <span>Checked in: {done.mood}.</span>
+        {goal && share > 0 && <span> That moved {goal.name} {share}% along.</span>}
+        {done.mood === 'rough' && <span> Tomorrow can be smaller: tick a step's smallest version and it counts.</span>}
+      </section>
+    )
+  }
+  return (
+    <section className="checkin" aria-label={label}>
+      <h2>{label}</h2>
+      <div className="checkin-moods" role="group" aria-label="Mood">
+        {MOODS.map(([m, text]) => (
+          <button
+            key={m}
+            className={'checkin-mood ' + m}
+            onClick={() => {
+              if (note.trim() && !journalLine(note.trim(), goal?.id)) return setNoJournal(true)
+              setCheckin(day, { mood: m })
+            }}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+      <textarea className="checkin-note" rows={2} placeholder="A line for the journal (optional)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="A line for the journal" />
+      {noJournal && <p className="settings-note">There's no journal page to keep that line. Make one from New page, or clear the line to check in without it.</p>}
+      <button className="checkin-skip" onClick={() => setCheckin(day, { skipped: true })}>
+        Not today
+      </button>
+    </section>
+  )
+}
