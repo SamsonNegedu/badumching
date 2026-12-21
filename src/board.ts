@@ -1,6 +1,6 @@
 import type { AppData, Block, Week } from './types'
 import { DAY_KEYS } from './types'
-import { goalById } from './goals'
+import { goalById, goals } from './goals'
 import { plainText } from './text'
 import { parseISODate } from './week'
 import { planWorkback, workingDaysBetween } from './workback'
@@ -124,4 +124,48 @@ export function weekSteps(data: AppData, goalId: string, today: string, weekEnd:
   const cards = steps.map((s, i) => ({ id: s.id, name: s.id, estimate: span, dependsOn: i ? [steps[i - 1].id] : [] }))
   const starts = new Map(planWorkback(cards, target, parseISODate(today)).tasks.map((t) => [t.cardId, t.start]))
   return steps.filter((s) => (starts.get(s.id) ?? today) <= weekEnd)
+}
+
+/** Starter phases for a new goal; they only fill blanks the person then edits. */
+export const STARTERS = {
+  Exam: ['Foundations', 'Practice', 'Mock exams', 'Exam week'],
+  Certification: ['Core material', 'Hands-on labs', 'Practice tests', 'Book and sit'],
+  Degree: ['Current modules', 'Next modules', 'Final project', 'Graduate'],
+} as const
+
+/** The id of the block that holds `id` among `blocks`, undefined at the top level or when absent. */
+export function parentOf(blocks: Block[], id: string, parent?: string): string | undefined {
+  for (const b of blocks) {
+    if (b.id === id) return parent
+    const hit = b.children?.length ? parentOf(b.children, id, b.id) : undefined
+    if (hit !== undefined) return hit
+  }
+  return undefined
+}
+
+/** The goal the week strip shows: the nearest upcoming target, else the first goal with a reward. */
+export function activeGoal(data: AppData, today: string): Board | undefined {
+  const boards = goals(data).flatMap((g) => goalBoard(data, g.id, today) ?? [])
+  const dated = boards.filter((b) => b.daysLeft !== undefined && b.daysLeft >= 0).sort((a, b) => a.daysLeft! - b.daysLeft!)
+  return dated[0] ?? boards.find((b) => b.rewards.length)
+}
+
+/** A CSS url() for a picture address, quoted so no character can end it early. */
+export const cssUrl = (src: string) => `url("${src.replace(/["\\\n]/g, encodeURIComponent)}")`
+
+/**
+ * Phases a tick just finished: complete now, not before, and one of their steps went from open
+ * to done. An unlinked or deleted step never counts, so only real progress celebrates.
+ */
+export function finishedPhases(before: AppData, after: AppData): { id: string; total: number }[] {
+  const was = stepsByPhase(before)
+  const out: { id: string; total: number }[] = []
+  for (const [id, steps] of stepsByPhase(after)) {
+    if (!steps.every((s) => s.done)) continue
+    const prior = was.get(id) ?? []
+    const wasDone = new Map(prior.map((s) => [s.id, !!s.done]))
+    if (prior.length && prior.every((s) => s.done)) continue
+    if (steps.some((s) => s.done && wasDone.get(s.id) === false)) out.push({ id, total: steps.length })
+  }
+  return out
 }

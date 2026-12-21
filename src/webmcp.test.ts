@@ -353,3 +353,18 @@ describe('reward board tools, more', () => {
     expect(page('Goals').items[0].target).toBeUndefined()
   })
 })
+
+describe('hidden board children', () => {
+  it('indent skips a goal\'s hidden phase and nests under the visible line above', () => {
+    const s = useStore.getState()
+    s.addList('Goals', 'doc', {
+      goals: true,
+      items: [{ id: 'g1', type: 'goal', text: 'G', children: [{ id: 'a', type: 'todo', text: 'A', done: false }, { id: 'p', type: 'phase', text: 'P' }, { id: 'b', type: 'todo', text: 'B', done: false }] } as Block],
+    })
+    const loc = { kind: 'list' as const, listId: page('Goals').id }
+    useStore.getState().indentBlock(loc, 'b', 'g1')
+    const kids = page('Goals').items[0].children!
+    expect(kids.map((k) => k.id)).toEqual(['a', 'p'])
+    expect(kids[0].children?.map((k) => k.id)).toEqual(['b'])
+  })
+})

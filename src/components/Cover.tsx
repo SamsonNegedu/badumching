@@ -63,7 +63,7 @@ export function Cover({ cover, pos: savedPos, credit, searchHint, onCover, onPos
       className={
         'cover' + (cover ? '' : ' placeholder') + (repositioning ? ' repositioning' : '') + (busy ? ' busy' : '')
       }
-      style={cover ? { backgroundImage: `url(${cover})`, backgroundPositionY: `${pos}%` } : undefined}
+      style={cover ? { backgroundImage: `url("${cover.replace(/["\\\n]/g, encodeURIComponent)}")`, backgroundPositionY: `${pos}%` } : undefined}
       onPointerDown={(e) => {
         if (!repositioning) return
         drag.current = { startY: e.clientY, startPos: pos, height: e.currentTarget.clientHeight }

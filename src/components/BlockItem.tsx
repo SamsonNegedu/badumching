@@ -473,6 +473,9 @@ export function BlockItem({ block, siblings, loc, parentId, footer, hideChildren
   const readOnly = !loc
   // A goal's own items sit right under it, so they don't repeat its name.
   const goal = block.goalId && parentId !== block.goalId ? allGoals.find((g) => g.id === block.goalId) : undefined
+  const setView = useStore((s) => s.setView)
+  const rewardBlock = goal?.block.children?.find((c) => c.type === 'reward')
+  const goalReward = rewardBlock ? plainText(rewardBlock.text) : undefined
   const typeOptions = [...TYPE_OPTIONS, ...(onGoalsPage ? [GOAL_OPTION] : []), ...(calendarOffered ? [CALENDAR_OPTION] : [])]
   /** Anything but a goal can point at one, once there are goals to point at. */
   const canLink = !readOnly && allGoals.length > 0 && block.type !== 'goal'
@@ -1103,13 +1106,18 @@ export function BlockItem({ block, siblings, loc, parentId, footer, hideChildren
               <button
                 className={'goal-tag' + (goalMarker === 'plain' ? ' plain' : '')}
                 style={goalMarker === 'tag' ? ({ '--goal': goal.hue } as CSSProperties) : undefined}
-                title={`Goal: ${goal.label}`}
+                title={`Goal: ${goal.label}${goalReward ? ` · moves you toward: ${goalReward}` : ''}`}
                 onClick={() => setTypeMenu(true)}
               >
                 {goal.name}
               </button>
             )}
             {block.type === 'goal' && <span className="goal-readout">{goalReadout}</span>}
+            {block.type === 'goal' && (
+              <button className="ghost-btn goal-open" onClick={() => setView({ name: 'goal', goalId: block.id })}>
+                Open board
+              </button>
+            )}
           </div>
         )}
         {block.carried && (
@@ -1325,9 +1333,10 @@ export function BlockItem({ block, siblings, loc, parentId, footer, hideChildren
           : children.length > 0) && (
         <div className={block.type === 'toggle' ? 'toggle-children' : block.type === 'goal' ? 'nest-children goal-children' : 'nest-children'}>
           <ul className="todos">
-            {children.map((c) => (
-              <BlockItem key={c.id} block={c} siblings={children} loc={loc} parentId={block.id} />
-            ))}
+            {/* A goal's rewards and phases live on its board; they stay in siblings so indexes match the store. */}
+            {children.map((c) =>
+              c.type === 'reward' || c.type === 'phase' ? null : <BlockItem key={c.id} block={c} siblings={children} loc={loc} parentId={block.id} />,
+            )}
           </ul>
           {loc && block.type === 'goal' && <GoalAdd block={block} loc={loc} />}
           {loc && block.type === 'toggle' &&

@@ -58,7 +58,7 @@ export function SelectionBar() {
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && e.shiftKey) {
         e.preventDefault()
         const last = selected[selected.length - 1]
-        const sibs = siblingsOf(data, last)
+        const sibs = siblingsOf(data, last).filter((b) => b.type !== 'reward' && b.type !== 'phase')
         const i = sibs.findIndex((b) => b.id === last.id)
         const next = sibs[i + (e.key === 'ArrowDown' ? 1 : -1)]
         if (!next) return

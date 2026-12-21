@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { useStore } from '../store'
-import { canStartNextWeek, formatWeekRange, formatWeekTitle, pendingReview, weekNumber, weekTotals } from '../week'
+import { canStartNextWeek, formatWeekRange, formatWeekTitle, pendingReview, toISODate, weekNumber, weekTotals } from '../week'
 import { WEEKDAYS, type CalendarProvider } from '../types'
 import { DEFAULT_DAY_HOURS, dayLoad, formatMinutes, totalMinutes } from '../capacity'
 import { importWeekMeetings } from '../calendar'
@@ -9,6 +9,8 @@ import { useDismiss } from './dismiss'
 import { Intention } from './Intention'
 import { ScreenshotImport, type ScreenshotHandle } from './ScreenshotImport'
 import { WeekGrid } from './WeekGrid'
+import { activeGoal, cssUrl } from '../board'
+import { goalById, goalHue } from '../goals'
 
 const PROVIDER: Record<CalendarProvider, string> = { google: 'Google', outlook: 'Outlook' }
 
@@ -209,7 +211,32 @@ export function WeekView() {
           <ScreenshotImport ref={shotRef} />
         </div>
       </header>
+      <GoalStrip />
       <WeekGrid week={week} live />
     </div>
+  )
+}
+
+/** The nearest goal, calm: its cover, one reward, days left. Tap opens its board. */
+function GoalStrip() {
+  const data = useStore((s) => s.data)
+  const setView = useStore((s) => s.setView)
+  const b = activeGoal(data, toISODate(new Date()))
+  if (!b) return null
+  const g = goalById(data, b.id)
+  if (!g) return null
+  return (
+    <button className="goal-strip" style={{ '--goal': goalHue(g.block) } as CSSProperties} onClick={() => setView({ name: 'goal', goalId: b.id })}>
+      <span className="gs-thumb" style={b.cover ? { backgroundImage: cssUrl(b.cover) } : undefined} aria-hidden="true" />
+      <span className="gs-text">
+        <b>{b.name}</b>
+        {b.rewards[0] && <span> · for {b.rewards[0].title}</span>}
+      </span>
+      {b.daysLeft !== undefined && (
+        <span className="gs-days">
+          <span className="gs-num">{b.daysLeft}</span> days
+        </span>
+      )}
+    </button>
   )
 }

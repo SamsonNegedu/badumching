@@ -259,6 +259,8 @@ Modern adds two roles Clean does not have: **Quiet** (`--quiet`, the receded day
 
 **The Ink Lift Rule (Clean).** Today's lift under Clean is tinted with the page's warm near-black (`rgb(28 26 22 / …)`), never with the accent. The accent marks the date; the shadow does not.
 
+**The Reward Board Rule.** The goal board is the one loud surface. Its colour still comes from content: the goal's cover photo (sampled for a light wash), the goal's own hue (countdown, path, "you are here"), and pictures the person adds to rewards. Reward pictures are the only imagery besides covers. Everywhere else the goal shows calmly: a strip with a thumbnail, one reward and days left.
+
 **The Same Accent Rule.** The accent tokens are defined once on `:root[data-accent]` and are not redefined per look or per theme. A look may change what the accent sits on; it may not change the accent.
 
 ## Typography
