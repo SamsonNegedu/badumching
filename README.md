@@ -2,6 +2,24 @@
 
 This is an app designed to help me with my weekly productivity, calendaring, gantt charts, etc.
 
+## Self-hosting
+
+The app is static files plus an optional Supabase project. To run it on your own server:
+
+```sh
+docker build -t badumching \
+  --build-arg VITE_SUPABASE_URL=https://<project>.supabase.co \
+  --build-arg VITE_SUPABASE_PUBLISHABLE_KEY=<publishable key> .
+docker run -d -p 80:80 -p 443:443 -e SITE_ADDRESS=planner.example.com \
+  -v caddy_data:/data badumching
+```
+
+- `SITE_ADDRESS` is your domain; Caddy fetches its HTTPS certificate on first start (ports 80 and 443 must reach the server). Behind another proxy that handles HTTPS, leave it unset and map port 80 only.
+- HTTPS is required for installing the app, offline use and notifications.
+- The Supabase values are baked in at build time: rebuild after changing them. Leave both out to run without sync.
+- In Supabase, add your site's URL under Authentication → URL Configuration (Site URL and Redirect URLs) so sign-in links return to it.
+- `deploy/Caddyfile` sends every path to `index.html`, caches hashed assets for a year, and never caches the page or the service worker.
+
 ## Sync with Supabase (optional)
 
 Out of the box everything lives in this browser's localStorage. To keep the planner the same across devices:
