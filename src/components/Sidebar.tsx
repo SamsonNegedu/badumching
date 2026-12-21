@@ -1009,7 +1009,7 @@ export function Sidebar() {
               </label>
             ))}
             <p className="settings-note">Clear a day's time for no goal time that day. Nothing about goals interrupts work hours.</p>
-            <div className="theme-seg" role="group" aria-label="Reminders at goal time and check-in time">
+            <div className="theme-seg" role="group" aria-label="Reminders">
               <button className={settings.reminders ? '' : 'active'} onClick={() => setSchedule({ reminders: false })}>
                 No reminders
               </button>
@@ -1024,7 +1024,7 @@ export function Sidebar() {
                 Remind me
               </button>
             </div>
-            {settings.reminders && <p className="settings-note">While the app is open or installed and running. Nothing during work hours.</p>}
+            {settings.reminders && <p className="settings-note">Timed to-dos and meetings remind you at their time, work hours included. Goal time and check-in never interrupt work. Only while the app is open.</p>}
           </div>
           <div className="settings-group">
             <div className="panel-title">Checked off</div>

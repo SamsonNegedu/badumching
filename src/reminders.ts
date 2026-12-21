@@ -6,8 +6,8 @@ import { plainText } from './text'
 import { toISODate } from './week'
 
 /**
- * Reminders while the app is open (a tab or installed to the home screen): one at the day's goal
- * time and one when the check-in is due, each at most once a day and never inside work hours.
+ * Reminders while the app is open (a tab or installed to the home screen): today's timed to-dos and
+ * meetings at their time, any hour; the goal time and the check-in once a day, never in work hours.
  * Reminders with the app closed need push from a server (ticket #10).
  */
 
@@ -23,12 +23,19 @@ export function dueReminders(data: AppData, now: Date): Reminder[] {
   const date = toISODate(now)
   const day = dayKeyOf(now)
   const time = clockOf(now)
-  if (inWorkHours(data.settings, day, time)) return []
   const out: Reminder[] = []
+  // Timed items fire within 15 minutes of their time, so a late open doesn't replay the morning.
+  if (date >= data.week.start) {
+    for (const b of data.week.days[day] ?? []) {
+      if (b.type !== 'todo' || b.done || !b.at || time < b.at || time >= addMinutes(b.at, 15)) continue
+      out.push({ key: `item:${date}:${b.id}:${b.at}`, title: plainText(b.text) || 'Planned item', body: `Planned for ${b.at}` })
+    }
+  }
+  if (inWorkHours(data.settings, day, time)) return out
   const at = goalTimeOn(data.settings, day)
   const goal = activeGoal(data, date)
   // Within the hour after goal time, so opening the app late in the evening doesn't nag about it.
-  if (at && goal && time >= at && time < addHour(at) && date >= data.week.start) {
+  if (at && goal && time >= at && time < addMinutes(at, 60) && date >= data.week.start) {
     const step = (data.week.days[day] ?? []).find((b) => b.type === 'todo' && !b.done && b.goalId === goal.id)
     out.push({ key: `goal:${date}`, title: `Time for ${goal.name}`, body: step ? `Next: ${plainText(step.text)}${step.min ? ` (or just ${step.min})` : ''}` : 'Pick one small step.' })
   }
@@ -38,7 +45,8 @@ export function dueReminders(data: AppData, now: Date): Reminder[] {
   return out
 }
 
-function addHour(hhmm: string): string {
+function addMinutes(hhmm: string, add: number): string {
   const [h, m] = hhmm.split(':').map(Number)
-  return h >= 23 ? '24:00' : `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+  const t = Math.min(h * 60 + m + add, 24 * 60)
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`
 }
