@@ -182,7 +182,7 @@ export function buildIndex(data: AppData): Entry[] {
   // What lives on pages, grouped under each page's name.
   for (const l of data.lists) {
     const kind = l.kind ?? 'doc'
-    const view: View = { name: 'list', listId: l.id }
+    const view: View = l.goals ? { name: 'goals' } : { name: 'list', listId: l.id }
     if (kind === 'journal') {
       for (const e of l.entries ?? []) {
         addBlocks(

@@ -81,7 +81,8 @@ export function pathToView(path: string, data: AppData): View | undefined {
       return part === 'general' || part === 'schedule' || part === 'account' ? { name: 'settings', tab: part } : undefined
     case 'page': {
       const l = data.lists.find((x) => matches(x.id, part))
-      return l ? { name: 'list', listId: l.id } : undefined
+      // A page that stores goals opens as Goals, the one screen for them.
+      return l ? (l.goals ? { name: 'goals' } : { name: 'list', listId: l.id }) : undefined
     }
     case 'goal':
       for (const l of data.lists) for (const b of l.items) if (b.type === 'goal' && matches(b.id, part)) return { name: 'goal', goalId: b.id }

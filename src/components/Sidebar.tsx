@@ -702,9 +702,10 @@ export function Sidebar() {
         <div className="page-tree row-drop" {...treeDrop}>
           {sidebarOrder({ lists, folders, order }).map((id) => {
             const folder = folders.find((f) => f.id === id)
-            if (folder) return <FolderRow key={id} folder={folder} pages={lists.filter((l) => l.folderId === id)} />
+            // Pages that store goals stay out of the tree: Goals at the top is the way into them.
+            if (folder) return <FolderRow key={id} folder={folder} pages={lists.filter((l) => l.folderId === id && !l.goals)} />
             const page = lists.find((l) => l.id === id)
-            return page ? <PageRow key={id} page={page} /> : null
+            return page && !page.goals ? <PageRow key={id} page={page} /> : null
           })}
           {treeSlot && <span className="drop-line" style={{ top: treeSlot.top, left: 0, right: 0 }} aria-hidden="true" />}
         </div>

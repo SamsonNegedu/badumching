@@ -35,4 +35,8 @@ describe('page addresses', () => {
     expect(pathToView('/settings/general', data)).toEqual({ name: 'settings', tab: 'general' })
     expect(pathToView('/settings/nope', data)).toBeUndefined()
   })
+  it('opens a page that stores goals as Goals', () => {
+    const withGoals = { ...data, lists: [{ id: 'gp', name: 'Goals', kind: 'doc', goals: true, items: [] }] } as unknown as AppData
+    expect(pathToView('/page/goals-gp', withGoals)).toEqual({ name: 'goals' })
+  })
 })
