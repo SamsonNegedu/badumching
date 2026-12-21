@@ -43,6 +43,11 @@ export interface Phase {
   parent?: string
   /** Its sub-phases, by id, when it is a group; a group's counts include theirs. */
   subs: string[]
+  /** Planned dates; a group without its own spans its sub-phases'. */
+  start?: string
+  end?: string
+  /** Past its end date and not finished. */
+  behind: boolean
 }
 
 export interface Board {
@@ -114,6 +119,9 @@ export function goalBoard(data: AppData, goalId: string, today: string): Board |
       minutesLeft: list.filter((s) => !s.done).reduce((n, s) => n + (s.minutes ?? 0), 0),
       reward: rewards.find((r) => r.phaseId === b.id),
       subs: [],
+      start: b.phaseStart,
+      end: b.phaseEnd,
+      behind: false,
     }
   }
   const phases: Phase[] = []
@@ -127,9 +135,14 @@ export function goalBoard(data: AppData, goalId: string, today: string): Board |
       g.total += subs.reduce((n, s) => n + s.total, 0)
       g.minutesLeft += subs.reduce((n, s) => n + s.minutesLeft, 0)
       g.complete = ownDone && subs.every((s) => s.complete)
+      const starts = subs.map((s) => s.start).filter((x): x is string => !!x)
+      const ends = subs.map((s) => s.end).filter((x): x is string => !!x)
+      g.start ??= starts.sort()[0]
+      g.end ??= ends.sort().at(-1)
     }
     phases.push(g, ...subs)
   }
+  for (const p of phases) p.behind = !!p.end && p.end < today && !p.complete
   // Leaves carry the work: a group's progress is its sub-phases'.
   const leaves = phases.filter((p) => !p.subs.length)
   const target = g.block.target

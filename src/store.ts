@@ -58,7 +58,7 @@ export type View =
   /** The guide: how goals work, and what an agent can be asked for. Reached from Settings; closing returns to `from`. */
   | { name: 'guide'; from?: View }
   /** One goal's reward board. */
-  | { name: 'goal'; goalId: string }
+  | { name: 'goal'; goalId: string; roadmap?: boolean }
   /** Settings, on one of its tabs (Account when absent). */
   | { name: 'settings'; tab?: SettingsTab }
 

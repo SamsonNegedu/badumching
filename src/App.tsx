@@ -21,6 +21,7 @@ import { SettingsView } from './components/SettingsView'
 import { TodayView } from './components/TodayView'
 import { GoalsView } from './components/GoalsView'
 import { GoalBoardView } from './components/GoalBoardView'
+import { RoadmapView } from './components/RoadmapView'
 import { Assistant } from './components/Assistant'
 import { importWeekMeetings } from './calendar'
 import { hasHeavyImages, slimEmbedded } from './covers'
@@ -241,7 +242,8 @@ export default function App() {
         {view.name === 'list' && <ListView key={view.listId} listId={view.listId} />}
         {view.name === 'archive' && <ArchiveView key={view.weekId} weekId={view.weekId} />}
         {view.name === 'guide' && <GuideView />}
-        {view.name === 'goal' && <GoalBoardView key={view.goalId} goalId={view.goalId} />}
+        {view.name === 'goal' && !view.roadmap && <GoalBoardView key={view.goalId} goalId={view.goalId} />}
+        {view.name === 'goal' && view.roadmap && <RoadmapView key={view.goalId} goalId={view.goalId} />}
         {view.name === 'today' && <TodayView />}
         {view.name === 'goals' && <GoalsView />}
         {view.name === 'settings' && <SettingsView tab={view.tab} />}

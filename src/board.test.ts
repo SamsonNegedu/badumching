@@ -8,6 +8,7 @@ vi.mock('./text', () => {
 
 import { activeGoal, finishedPhases, goalBoard, parentOf, phaseSteps, weekSteps } from './board'
 import { mergeDocs } from './merge'
+import { spreadDates } from './components/RoadmapView'
 
 const todo = (id: string, text: string, extra: Partial<Block> = {}): Block => ({ id, type: 'todo', text, done: false, ...extra })
 const days = (over: Partial<Record<DayKey, Block[]>> = {}): Week['days'] => ({ mon: [], tue: [], wed: [], thu: [], fri: [], weekend: [], notes: [], ...over })
@@ -220,6 +221,34 @@ describe('phase groups', () => {
     expect([g.done, g.total, g.complete]).toEqual([1, 2, false])
     expect(b.current).toBe('p2')
     expect(b.progress).toBeCloseTo((1 + 1 / 2 + 0 + 0) / 4)
+  })
+})
+
+describe('stage dates', () => {
+  it('marks an unfinished stage past its end as behind, and a group spans its stages', () => {
+    const d = data()
+    const kids = d.lists[0].items[0].children!
+    kids.push({ id: 'g1', type: 'phase', text: 'Later on' })
+    for (const k of kids) {
+      if (k.id === 'p2') Object.assign(k, { phaseParent: 'g1', phaseStart: '2026-11-01', phaseEnd: '2026-12-01' })
+      if (k.id === 'p3') Object.assign(k, { phaseParent: 'g1', phaseStart: '2026-12-02', phaseEnd: '2027-02-01' })
+    }
+    const b = goalBoard(d, 'b1', '2026-12-21')!
+    const p = (id: string) => b.phases.find((x) => x.id === id)!
+    expect(p('p2').behind).toBe(true)
+    expect(p('p3').behind).toBe(false)
+    expect([p('g1').start, p('g1').end]).toEqual(['2026-11-01', '2027-02-01'])
+  })
+  it('spreads undated stages evenly from after the last dated one up to the target', () => {
+    const d = data()
+    const kids = d.lists[0].items[0].children!
+    for (const k of kids) if (k.id === 'p1') Object.assign(k, { phaseStart: '2026-12-01', phaseEnd: '2026-12-31' })
+    const b = goalBoard(d, 'b1', '2026-12-21')!
+    const out = spreadDates(b.phases, '2026-12-21', '2027-03-01')
+    expect(out.map((x) => x.id)).toEqual(['p2', 'p3'])
+    expect(out[0].start).toBe('2027-01-01')
+    expect(out[1].end).toBe('2027-02-28')
+    expect(out[0].end < out[1].start).toBe(true)
   })
 })
 

@@ -44,6 +44,9 @@ export interface Block {
   vision?: boolean
   /** Phases only: the phase this one sits inside (a group such as a semester or a milestone); one level deep. */
   phaseParent?: string
+  /** Phases only: when the stage is planned to run, local ISO dates. Optional. */
+  phaseStart?: string
+  phaseEnd?: string
   /** Tables: cell HTML, row by row. */
   rows?: string[][]
   /** Tables: the first row is a header. */

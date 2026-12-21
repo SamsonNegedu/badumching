@@ -13,13 +13,14 @@ const data = {
 
 describe('page addresses', () => {
   it('round-trips every view', () => {
-    for (const v of [{ name: 'week' }, { name: 'today' }, { name: 'goals' }, { name: 'guide' }, { name: 'goal', goalId: 'g1' }, { name: 'list', listId: 'p1' }, { name: 'list', listId: 'cf1934fa-db1e-43a5-a526-b74efc60afdf' }, { name: 'archive', weekId: 'w0' }] as const) {
+    for (const v of [{ name: 'week' }, { name: 'today' }, { name: 'goals' }, { name: 'guide' }, { name: 'goal', goalId: 'g1' }, { name: 'goal', goalId: 'g1', roadmap: true }, { name: 'list', listId: 'p1' }, { name: 'list', listId: 'cf1934fa-db1e-43a5-a526-b74efc60afdf' }, { name: 'archive', weekId: 'w0' }] as const) {
       expect(pathToView(viewToPath(v, data), data)).toEqual(v)
     }
   })
   it('reads as words, and still opens after a rename', () => {
     expect(viewToPath({ name: 'list', listId: 'cf1934fa-db1e-43a5-a526-b74efc60afdf' }, data)).toBe('/page/gantt-cf1934fa')
     expect(viewToPath({ name: 'goal', goalId: 'g1' }, data)).toBe('/goal/read-12-books-g1')
+    expect(viewToPath({ name: 'goal', goalId: 'g1', roadmap: true }, data)).toBe('/goal/read-12-books-g1/roadmap')
     expect(viewToPath({ name: 'archive', weekId: 'w0' }, data)).toBe('/week/2026-12-14')
     expect(pathToView('/page/old-name-cf1934fa', data)).toEqual({ name: 'list', listId: 'cf1934fa-db1e-43a5-a526-b74efc60afdf' })
   })

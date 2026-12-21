@@ -28,6 +28,26 @@ const GAP_OUT = 8
 
 type DragMode = 'move' | 'start' | 'end'
 
+/** A row the chart can draw: a Gantt task, plus extras a goal's roadmap uses. */
+export type ChartTask = GanttTask & {
+  /** Share of the work done, 0–1, drawn as a fill inside the bar. */
+  progress?: number
+  /** 1 for a row inside a group: indented under it. */
+  depth?: number
+  state?: 'now' | 'done' | 'behind'
+  /** Dates follow from other rows (a group spanning its stages): no dragging or date editing. */
+  locked?: boolean
+}
+
+/** Where the chart's edits go: a Gantt page's tasks, or a goal's stages. */
+export interface ChartSource {
+  update: (id: string, patch: { name?: string; start?: string; end?: string }) => void
+  remove?: (id: string) => void
+  add?: () => void
+  addLabel?: string
+  noun?: string
+}
+
 // Names and dates are placed around each bar by measured width, so text never spills past the track.
 let measureCtx: CanvasRenderingContext2D | null | undefined
 let bodyFont = ''
@@ -53,21 +73,19 @@ function useMediaQuery(query: string): boolean {
 }
 
 function DatePopover({
-  listId,
+  source,
   task,
   align,
   waitsFor,
   onClose,
 }: {
-  listId: string
+  source: ChartSource
   task: GanttTask
   align: 'left' | 'right'
   /** Names of the tasks this one waits for. */
   waitsFor: string[]
   onClose: () => void
 }) {
-  const updateTask = useStore((s) => s.updateTask)
-
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (!(e.target as HTMLElement).closest('.date-pop, .gantt-dates')) onClose()
@@ -100,7 +118,7 @@ function DatePopover({
           type="date"
           autoFocus
           value={task.start}
-          onChange={(e) => e.target.value && updateTask(listId, task.id, { start: e.target.value })}
+          onChange={(e) => e.target.value && source.update(task.id, { start: e.target.value })}
         />
       </label>
       <label>
@@ -108,7 +126,7 @@ function DatePopover({
         <input
           type="date"
           value={task.end}
-          onChange={(e) => e.target.value && updateTask(listId, task.id, { end: e.target.value })}
+          onChange={(e) => e.target.value && source.update(task.id, { end: e.target.value })}
         />
       </label>
       {waitsFor.length > 0 && <p className="date-pop-after">After {waitsFor.join(', ')}</p>}
@@ -125,8 +143,8 @@ function DatePopover({
 }
 
 interface RowProps {
-  listId: string
-  task: GanttTask
+  source: ChartSource
+  task: ChartTask
   index: number
   chartStart: number
   chartEnd: number
@@ -142,7 +160,7 @@ interface RowProps {
 }
 
 function GanttRow({
-  listId,
+  source,
   task,
   index,
   chartStart,
@@ -154,8 +172,7 @@ function GanttRow({
   bandStyle,
   waitsFor,
 }: RowProps) {
-  const updateTask = useStore((s) => s.updateTask)
-  const deleteTask = useStore((s) => s.deleteTask)
+  const noun = source.noun ?? 'task'
   const [editing, setEditing] = useState(false)
   const [drag, setDrag] = useState<{ mode: DragMode; delta: number } | null>(null)
   const dragRef = useRef<{ mode: DragMode; originX: number; pxPerDay: number; delta: number } | null>(null)
@@ -182,6 +199,7 @@ function GanttRow({
     // A name being edited keeps its native caret and selection.
     if (ev.currentTarget === nameRef.current && document.activeElement === nameRef.current) return
     if (ev.pointerType === 'mouse' && ev.button !== 0) return
+    if (task.locked) return
     ev.preventDefault()
     ev.stopPropagation()
     const track = ev.currentTarget.closest('.gantt-row')?.querySelector('.gantt-track')
@@ -210,7 +228,7 @@ function GanttRow({
     dragRef.current = null
     if (d.delta !== 0) {
       const [ns, ne] = rangeFor(d.mode, d.delta)
-      updateTask(listId, task.id, { start: toISODate(new Date(ns)), end: toISODate(new Date(ne)) })
+      source.update(task.id, { start: toISODate(new Date(ns)), end: toISODate(new Date(ne)) })
     } else if (d.mode === 'move') {
       // A press that never moved is a click on the bar: rename, with the caret at the end.
       const el = nameRef.current
@@ -236,7 +254,7 @@ function GanttRow({
   const barR = barL + barW
   const len = Math.round((e - s) / DAY) + 1
   const datesText = `${fmt(s)} – ${fmt(e)}`
-  const nameW = textWidth(task.name || 'Task name', 12.5, 500) + 2
+  const nameW = textWidth(task.name || 'Name', 12.5, 500) + 2
   const datesW = textWidth(datesText, compact ? 10.5 : 11.5)
   const lenW = textWidth(`${len}d`, 11)
   const edge = trackW - (compact ? 4 : 12)
@@ -287,7 +305,7 @@ function GanttRow({
 
   return (
     <div
-      className="gantt-row"
+      className={'gantt-row' + (task.depth ? ' sub' : '') + (task.state ? ` ${task.state}` : '') + (task.locked ? ' locked' : '')}
       data-task={task.id}
       style={{ '--row-a': from, '--row-b': to, animationDelay: `${index * 45}ms` } as CSSProperties}
     >
@@ -302,8 +320,9 @@ function GanttRow({
           }}
           {...dragProps}
         >
-          <i className="gantt-handle left" onPointerDown={beginDrag('start')} />
-          <i className="gantt-handle right" onPointerDown={beginDrag('end')} />
+          {task.progress != null && <span className="gantt-progress" style={{ width: `${task.progress * 100}%` }} />}
+          {!task.locked && <i className="gantt-handle left" onPointerDown={beginDrag('start')} />}
+          {!task.locked && <i className="gantt-handle right" onPointerDown={beginDrag('end')} />}
           {showLen && <span className="gantt-len">{len}d</span>}
         </span>
         <span className="gantt-today" style={{ left: `${pct(todayTime)}%` }} />
@@ -313,9 +332,9 @@ function GanttRow({
         className={'gantt-name' + (inside ? ' in' : '') + (stacked ? ' stacked' : '')}
         style={nameStyle}
         value={task.name}
-        placeholder="Task name"
-        aria-label="Task name"
-        onChange={(ev) => updateTask(listId, task.id, { name: ev.target.value })}
+        placeholder="Name"
+        aria-label={`${noun[0].toUpperCase()}${noun.slice(1)} name`}
+        onChange={(ev) => source.update(task.id, { name: ev.target.value })}
         onKeyDown={(ev) => isEnter(ev) && ev.currentTarget.blur()}
         {...dragProps}
       />
@@ -326,23 +345,22 @@ function GanttRow({
         <button
           ref={datesRef}
           className={'gantt-dates' + (drag ? ' live' : '')}
-          title="Change dates"
+          title={task.locked ? 'Follows its stages' : 'Change dates'}
           aria-expanded={editing}
+          disabled={task.locked}
           onClick={() => setEditing((o) => !o)}
         >
           {datesText}
         </button>
         {editing && (
-          <DatePopover listId={listId} task={task} align={popAlign} waitsFor={waitsFor} onClose={closeDates} />
+          <DatePopover source={source} task={task} align={popAlign} waitsFor={waitsFor} onClose={closeDates} />
         )}
       </span>
-      <button
-        className="remove gantt-remove"
-        aria-label={`Delete ${task.name || 'task'}`}
-        onClick={() => deleteTask(listId, task.id)}
-      >
-        ×
-      </button>
+      {source.remove && (
+        <button className="remove gantt-remove" aria-label={`Delete ${task.name || noun}`} onClick={() => source.remove!(task.id)}>
+          ×
+        </button>
+      )}
     </div>
   )
 }
@@ -402,13 +420,56 @@ function DependencyLines({ tasks, rowYs, left, chartStart, chartEnd, trackW }: L
 const fmtDay = (iso: string) =>
   parseISODate(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
 
-/** Task bars on a weekly grid, each carrying its name, with a today line and a calendar head. */
+/** A Gantt page: its tasks on the shared chart, with the workback caption when it was planned from a board. */
 export function GanttBody({ list }: { list: List }) {
   const addTask = useStore((s) => s.addTask)
+  const updateTask = useStore((s) => s.updateTask)
+  const deleteTask = useStore((s) => s.deleteTask)
   const ensureTaskHues = useStore((s) => s.ensureTaskHues)
   const setView = useStore((s) => s.setView)
   const board = useStore((s) => s.data.lists.find((l) => l.id === list.workback?.boardId))
   const tasks = list.tasks ?? NO_TASKS
+
+  // Tasks saved before colors were stored get one each, so bars stop changing color when a row is deleted.
+  useEffect(() => {
+    if (list.tasks?.some((t) => t.hue == null)) ensureTaskHues(list.id)
+  }, [list.id, list.tasks, ensureTaskHues])
+
+  // What the plan was anchored to: the start it runs forward from, or the due date it works back from.
+  const anchor = list.workback?.start ? `from ${fmtDay(list.workback.start)}` : list.workback?.due ? `due ${fmtDay(list.workback.due)}` : null
+  const source: ChartSource = {
+    update: (id, patch) => updateTask(list.id, id, patch),
+    remove: (id) => deleteTask(list.id, id),
+    add: () => addTask(list.id),
+    addLabel: '+ Add task',
+  }
+
+  return (
+    <>
+      {list.workback && (
+        <p className="gantt-caption">
+          {list.workback.start ? 'Plan for' : 'Workback of'}{' '}
+          {board ? (
+            <button className="gantt-caption-link" onClick={() => setView({ name: 'list', listId: board.id })}>
+              {board.name}
+            </button>
+          ) : (
+            'a board since deleted'
+          )}
+          {anchor && <>{' · '}{anchor}</>}
+          {' · '}working days
+        </p>
+      )}
+      <GanttChart tasks={tasks} source={source} empty="No tasks yet. Add one, then drag its bar to schedule it." />
+    </>
+  )
+}
+
+/**
+ * Bars on a weekly grid, each carrying its name, with a today line and a calendar head. Long spans
+ * label months (or quarters) instead of weeks. Shared by Gantt pages and a goal's roadmap.
+ */
+export function GanttChart({ tasks, source, empty, target, className = '' }: { tasks: ChartTask[]; source: ChartSource; empty?: string; target?: string; className?: string }) {
   const bodyRef = useRef<HTMLDivElement>(null)
   const headRef = useRef<HTMLDivElement>(null)
   const focusNew = useRef(false)
@@ -430,11 +491,6 @@ export function GanttBody({ list }: { list: List }) {
     setRowYs(ys)
     setLinkLeft(headRef.current?.offsetLeft ?? 0)
   }, [tasks, trackW, compact])
-
-  // Tasks saved before colors were stored get one each, so bars stop changing color when a row is deleted.
-  useEffect(() => {
-    if (list.tasks?.some((t) => t.hue == null)) ensureTaskHues(list.id)
-  }, [list.id, list.tasks, ensureTaskHues])
 
   // After adding, drop the caret into the new row's name so it can be typed over straight away.
   useEffect(() => {
@@ -462,9 +518,10 @@ export function GanttBody({ list }: { list: List }) {
   const now = new Date()
   const todayTime = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const thisWeek = parseISODate(weekStart(now)).getTime()
+  const targetTime = target ? parseISODate(target).getTime() : undefined
   const times = tasks.flatMap((t) => [parseISODate(t.start).getTime(), parseISODate(t.end).getTime()])
   const rawMin = Math.min(todayTime, ...times)
-  const rawMax = Math.max(todayTime + 21 * DAY, ...times)
+  const rawMax = Math.max(todayTime + 21 * DAY, ...times, ...(targetTime ? [targetTime] : []))
   const start = parseISODate(weekStart(new Date(rawMin))).getTime()
   const end = start + Math.ceil((rawMax + DAY - start) / (7 * DAY)) * 7 * DAY
   const days = Math.round((end - start) / DAY)
@@ -472,66 +529,57 @@ export function GanttBody({ list }: { list: List }) {
   const weekStarts = Array.from({ length: weeks }, (_, i) => start + i * 7 * DAY)
   const pct = (t: number) => ((t - start) / (end - start)) * 100
   const bandStyle: CSSProperties = { left: `${pct(thisWeek)}%`, width: `${100 / weeks}%` }
-  // What the plan was anchored to: the start it runs forward from, or the due date it works back from.
-  const anchor = list.workback?.start ? `from ${fmtDay(list.workback.start)}` : list.workback?.due ? `due ${fmtDay(list.workback.due)}` : null
+  // Past half a year, week numbers crowd: show months only; past a year and a half, quarters with the year.
+  const dense = weeks > 26
+  const sparse = weeks > 78
+  // The months that get a label (and, on long spans, a grid line): quarters when sparse, and never a
+  // first partial month crowding the next label.
+  const labelled = weekStarts.filter((t, i) => {
+    const m = new Date(t).getMonth()
+    if (i > 0 && m === new Date(weekStarts[i - 1]).getMonth()) return false
+    if (sparse && m % 3 !== 0) return false
+    if (i === 0 && dense) {
+      const next = weekStarts.find((x) => new Date(x).getMonth() !== m && (!sparse || new Date(x).getMonth() % 3 === 0))
+      return !next || next - t > (sparse ? 6 : 3) * 7 * DAY
+    }
+    return true
+  })
 
   return (
-    <>
-      {list.workback && (
-        <p className="gantt-caption">
-          {list.workback.start ? 'Plan for' : 'Workback of'}{' '}
-          {board ? (
-            <button className="gantt-caption-link" onClick={() => setView({ name: 'list', listId: board.id })}>
-              {board.name}
-            </button>
-          ) : (
-            'a board since deleted'
-          )}
-          {anchor && <>{' · '}{anchor}</>}
-          {' · '}working days
-        </p>
-      )}
-      <div className="gantt" ref={bodyRef} style={{ '--weekw': `${100 / weeks}%` } as CSSProperties}>
-      <DependencyLines
-        tasks={tasks}
-        rowYs={rowYs}
-        left={linkLeft}
-        chartStart={start}
-        chartEnd={end}
-        trackW={trackW}
-      />
+    <div className={'gantt' + (dense ? ' dense' : '') + (className ? ` ${className}` : '')} ref={bodyRef} style={{ '--weekw': `${100 / weeks}%` } as CSSProperties}>
+      {dense &&
+        labelled.map((t) => <span key={t} className="gantt-gridline" style={{ left: `calc(${linkLeft}px + ${pct(t) / 100} * ${trackW}px)` }} aria-hidden="true" />)}
+      <DependencyLines tasks={tasks} rowYs={rowYs} left={linkLeft} chartStart={start} chartEnd={end} trackW={trackW} />
       <div className="gantt-row gantt-head" ref={headRef}>
         <span className="gantt-band" style={bandStyle} aria-hidden="true" />
         {weekStarts.map((t, i) => {
           const d = new Date(t)
-          const newMonth = i === 0 || d.getMonth() !== new Date(weekStarts[i - 1]).getMonth()
+          const showMonth = labelled.includes(t)
+          const withYear = dense && (i === 0 || d.getMonth() === 0 || sparse)
           return (
             <Fragment key={t}>
-              {newMonth && (
+              {showMonth && (
                 <span className="gantt-month" style={{ left: `${pct(t)}%` }}>
-                  <span className="long">{d.toLocaleDateString(undefined, { month: 'long' })}</span>
-                  <span className="short">{d.toLocaleDateString(undefined, { month: 'short' })}</span>
+                  <span className="long">{d.toLocaleDateString(undefined, withYear ? { month: 'short', year: 'numeric' } : { month: dense ? 'short' : 'long' })}</span>
+                  <span className="short">{d.toLocaleDateString(undefined, withYear ? { month: 'short', year: '2-digit' } : { month: 'short' })}</span>
                 </span>
               )}
-              <span
-                className={'gantt-week' + (t === thisWeek ? ' current' : '')}
-                style={{ left: `${pct(t)}%` }}
-                title={fmt(t)}
-              >
-                {d.getDate()}
-              </span>
+              {!dense && (
+                <span className={'gantt-week' + (t === thisWeek ? ' current' : '')} style={{ left: `${pct(t)}%` }} title={fmt(t)}>
+                  {d.getDate()}
+                </span>
+              )}
             </Fragment>
           )
         })}
         <span className="gantt-today head" style={{ left: `${pct(todayTime)}%` }} title="Today" aria-hidden="true" />
+        {targetTime && <span className="gantt-target head" style={{ left: `${pct(targetTime + DAY)}%` }} title={`Target: ${fmtDay(target!)}`} aria-hidden="true" />}
       </div>
-      {tasks.length === 0 && (
-        <p className="gantt-empty">No tasks yet. Add one, then drag its bar to schedule it.</p>
-      )}
+      {tasks.length === 0 && empty && <p className="gantt-empty">{empty}</p>}
       {tasks.map((t, i) => (
         <GanttRow
           key={t.id}
-          listId={list.id}
+          source={source}
           task={t}
           index={i}
           chartStart={start}
@@ -544,21 +592,22 @@ export function GanttBody({ list }: { list: List }) {
           waitsFor={(t.dependsOn ?? []).map((id) => nameOf.get(id)).filter((n): n is string => !!n)}
         />
       ))}
-      <button
-        className="ghost-btn subtle gantt-add"
-        onClick={() => {
-          focusNew.current = true
-          addTask(list.id)
-        }}
-      >
-        + Add task
-      </button>
+      {targetTime && <span className="gantt-target" style={{ left: `calc(${linkLeft}px + ${pct(targetTime + DAY) / 100} * ${trackW}px)` }} aria-hidden="true" />}
+      {source.add && (
+        <button
+          className="ghost-btn subtle gantt-add"
+          onClick={() => {
+            focusNew.current = true
+            source.add!()
+          }}
+        >
+          {source.addLabel ?? '+ Add'}
+        </button>
+      )}
     </div>
-    </>
   )
 }
 
-/** Freeform notes under the chart, bottom left. */
 export function GanttNotes({ list }: { list: List }) {
   const loc: Loc = { kind: 'list', listId: list.id }
   return (

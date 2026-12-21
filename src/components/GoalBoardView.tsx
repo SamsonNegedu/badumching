@@ -224,6 +224,11 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
             <div className="gb2-section-head">
               <h2 id="gb2-path">The path</h2>
               {board.phases.length > 0 && (
+                <button className="link-btn" onClick={() => setView({ name: 'goal', goalId: goal.id, roadmap: true })}>
+                  Roadmap
+                </button>
+              )}
+              {board.phases.length > 0 && (
                 <button className="link-btn" onClick={() => addBlock(loc, 'New phase', 'phase', goal.id)}>
                   + Add a phase
                 </button>
@@ -234,18 +239,21 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
                 {large ? (
                   <>
                     <Timeline board={board} shown={shown.id} onPick={setOpen} />
-                    <div className="gb2-rail-layout">
-                      <PathRail board={board} shown={shown.id} onPick={setOpen} />
-                      <PhasePanel
-                        key={shown.id}
-                        board={board}
-                        phaseId={shown.id}
-                        goalId={goal.id}
-                        goalLoc={loc}
-                        onMove={(dir) => movePhase(shown.id, dir)}
-                        onRemove={() => removePhase(shown.id)}
-                      />
-                    </div>
+                    {shown.id !== board.current && board.current && (
+                      <button className="gb2-back-now" onClick={() => setOpen(null)}>
+                        ← Back to now: {board.phases.find((p) => p.id === board.current)?.name}
+                      </button>
+                    )}
+                    <PhasePanel
+                      key={shown.id}
+                      board={board}
+                      phaseId={shown.id}
+                      goalId={goal.id}
+                      goalLoc={loc}
+                      onMove={(dir) => movePhase(shown.id, dir)}
+                      onRemove={() => removePhase(shown.id)}
+                    />
+                    <UpNext board={board} after={shown.id} onPick={setOpen} onRoadmap={() => setView({ name: 'goal', goalId: goal.id, roadmap: true })} />
                   </>
                 ) : (
                   <>
@@ -608,86 +616,37 @@ function Timeline({ board, shown, onPick }: { board: Board; shown: string; onPic
   )
 }
 
-const WINDOW = 6
-
-/** Many phases, or groups of them: a folding list beside the open phase. Finished and later groups fold; the current one opens. */
-function PathRail({ board, shown, onPick }: { board: Board; shown: string; onPick: (id: string) => void }) {
-  const tops = board.phases.filter((p) => !p.parent)
-  const currentGroup = board.phases.find((p) => p.id === board.current)?.parent
-  const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set(currentGroup ? [currentGroup] : []))
-  const shownGroup = board.phases.find((p) => p.id === shown)?.parent
-  const isOpen = (id: string) => unfolded.has(id) || id === shownGroup
-  // Long runs show a window around now (or the open phase); the rest fold into "earlier" and "later" rows.
-  const [all, setAll] = useState(false)
-  const shownTop = shownGroup ?? shown
-  const at = Math.max(0, tops.findIndex((t) => t.id === shownTop))
-  const from = all || tops.length <= WINDOW + 2 ? 0 : Math.max(0, Math.min(at - 1, tops.length - WINDOW))
-  const to = all || tops.length <= WINDOW + 2 ? tops.length : from + WINDOW
-  const toggle = (id: string) => setUnfolded((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])))
-  const row = (p: Board['phases'][number], sub = false) => (
-    <button
-      className={'gb2-rail-row' + (sub ? ' sub' : '') + (p.id === shown ? ' open' : '') + (p.id === board.current ? ' now' : '') + (p.complete ? ' done' : '')}
-      aria-current={p.id === shown ? 'true' : undefined}
-      onClick={() => onPick(p.id)}
-    >
-      <span className="gb2-rail-dot" aria-hidden="true" />
-      <span className="gb2-rail-name">{p.name}</span>
-      <span className="gb2-rail-count">{p.id === board.current ? 'Now' : p.total ? `${p.done}/${p.total}` : ''}</span>
-    </button>
-  )
+/** Under the open stage of a large goal: the stage after it, and the way to the whole plan. */
+function UpNext({ board, after, onPick, onRoadmap }: { board: Board; after: string; onPick: (id: string) => void; onRoadmap: () => void }) {
+  const leaves = board.phases.filter((p) => !p.subs.length)
+  const shown = board.phases.find((p) => p.id === after)
+  // After a group, the next stage is its first unfinished one; after a stage, the one that follows it.
+  const i = shown?.subs.length ? leaves.findIndex((p) => p.parent === after) - 1 : leaves.findIndex((p) => p.id === after)
+  const next = leaves.slice(i + 1).find((p) => !p.complete)
+  const left = leaves.slice(i + 1).filter((p) => !p.complete).length
+  const group = next?.parent ? board.phases.find((p) => p.id === next.parent) : undefined
   return (
-    <nav className="gb2-rail" aria-label="Phases">
-      <ol>
-        {from > 0 && (
-          <li>
-            <button className="gb2-rail-more" onClick={() => setAll(true)}>
-              {tops.slice(0, from).every((t) => t.complete) ? `${from} done` : `${from} earlier`}
-            </button>
-          </li>
-        )}
-        {tops.slice(from, to).map((t) =>
-          t.subs.length ? (
-            <li key={t.id} className="gb2-rail-group">
-              <div className={'gb2-rail-head' + (t.id === shown ? ' open' : '') + (t.complete ? ' done' : '')}>
-                <button className="gb2-rail-caret" aria-expanded={isOpen(t.id)} aria-label={`${isOpen(t.id) ? 'Fold' : 'Unfold'} ${t.name}`} onClick={() => toggle(t.id)}>
-                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" style={{ transform: isOpen(t.id) ? 'rotate(90deg)' : undefined }}>
-                    <path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </button>
-                <button className="gb2-rail-gname" onClick={() => onPick(t.id)}>
-                  <span>{t.name}</span>
-                  <span className="gb2-rail-count">{t.complete ? 'Done' : `${t.subs.filter((id) => board.phases.find((p) => p.id === id)?.complete).length} of ${t.subs.length}`}</span>
-                </button>
-              </div>
-              {isOpen(t.id) && (
-                <ol>
-                  {t.subs.map((id) => {
-                    const p = board.phases.find((x) => x.id === id)!
-                    return <li key={id}>{row(p, true)}</li>
-                  })}
-                </ol>
-              )}
-            </li>
-          ) : (
-            <li key={t.id}>{row(t)}</li>
-          ),
-        )}
-        {to < tops.length && (
-          <li>
-            <button className="gb2-rail-more" onClick={() => setAll(true)}>
-              {tops.length - to} later
-            </button>
-          </li>
-        )}
-        {all && tops.length > WINDOW + 2 && (
-          <li>
-            <button className="gb2-rail-more" onClick={() => setAll(false)}>
-              Show less
-            </button>
-          </li>
-        )}
-      </ol>
-    </nav>
+    <div className="gb2-upnext">
+      {next && (
+        <button className="gb2-card gb2-next" onClick={() => onPick(next.id)}>
+          <span className="gb2-kicker">Next up</span>
+          <span className="gb2-next-name">
+            {group && <span className="gb2-next-group">{group.name} › </span>}
+            {next.name}
+          </span>
+          <span className="gb2-next-meta">
+            {[next.total ? `${next.total} ${next.total === 1 ? 'step' : 'steps'}` : 'No steps yet', next.start && `starts ${fmtDate(next.start)}`, next.reward && `unlocks ${next.reward.title}`]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
+        </button>
+      )}
+      <button className="gb2-card gb2-roadmap-link" onClick={onRoadmap}>
+        <span className="gb2-kicker">Roadmap</span>
+        <span className="gb2-next-name">{left > 1 ? `${left - 1} more after that` : 'The whole plan'}</span>
+        <span className="gb2-next-meta">Every stage on a calendar, with dates →</span>
+      </button>
+    </div>
   )
 }
 

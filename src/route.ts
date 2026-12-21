@@ -2,7 +2,7 @@ import type { AppData } from './types'
 import { useStore, type View } from './store'
 
 /**
- * Each view has an address: /today, /week, /goals, /goal/<id>, /page/<id>, /archive/<id>, /guide, /settings[/general|/schedule].
+ * Each view has an address: /today, /week, /goals, /goal/<id>[/roadmap], /page/<id>, /archive/<id>, /guide, /settings[/general|/schedule].
  * The address bar follows the view, back and forward move between views, and a reload or a
  * bookmark opens the same view. The root shows the week, as the app always has.
  */
@@ -50,7 +50,7 @@ export function viewToPath(view: View, data?: AppData): string {
     case 'settings':
       return view.tab && view.tab !== 'account' ? `/settings/${view.tab}` : '/settings'
     case 'goal':
-      return `/goal/${named(data ? goalName(data, view.goalId) : '', view.goalId)}`
+      return `/goal/${named(data ? goalName(data, view.goalId) : '', view.goalId)}${view.roadmap ? '/roadmap' : ''}`
     case 'list':
       return `/page/${named(data?.lists.find((l) => l.id === view.listId)?.name ?? '', view.listId)}`
     case 'archive':
@@ -60,7 +60,7 @@ export function viewToPath(view: View, data?: AppData): string {
 
 /** The view an address names, or undefined when it names nothing that exists (the caller keeps its view). */
 export function pathToView(path: string, data: AppData): View | undefined {
-  const [, head = '', rawPart] = path.replace(/\/+$/, '').split('/')
+  const [, head = '', rawPart, sub] = path.replace(/\/+$/, '').split('/')
   const part = rawPart ? decodeURIComponent(rawPart) : ''
   switch (head) {
     case '':
@@ -85,7 +85,7 @@ export function pathToView(path: string, data: AppData): View | undefined {
       return l ? (l.goals ? { name: 'goals' } : { name: 'list', listId: l.id }) : undefined
     }
     case 'goal':
-      for (const l of data.lists) for (const b of l.items) if (b.type === 'goal' && matches(b.id, part)) return { name: 'goal', goalId: b.id }
+      for (const l of data.lists) for (const b of l.items) if (b.type === 'goal' && matches(b.id, part)) return sub === 'roadmap' ? { name: 'goal', goalId: b.id, roadmap: true } : { name: 'goal', goalId: b.id }
       return undefined
   }
   return undefined
