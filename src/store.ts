@@ -534,6 +534,8 @@ interface Store {
   setGoalsPage(listId: string, on: boolean): void
   /** Hours of work a weekday holds, for the capacity readout; undefined goes back to the default. */
   setDayHours(hours?: number): void
+  /** Weekend hours, goal times and work hours. */
+  setSchedule(patch: Partial<Pick<AppData['settings'], 'weekendHours' | 'goalTimes' | 'workHours'>>): void
   /** Settings › Checked off: whether a to-do rises to the top of its list when checked. */
   setDoneToTop(on: boolean): void
   /** Settings › Meeting times: whether imported meetings show their time ahead of the title. */
@@ -1552,6 +1554,7 @@ export const useStore = create<Store>((set, get) => {
         settings: !on && d.settings.goalsPageId === listId ? { ...d.settings, goalsPageId: undefined } : d.settings,
       })),
     setDayHours: (dayHours) => update((d) => ({ ...d, settings: { ...d.settings, dayHours } }), 'day-hours'),
+    setSchedule: (patch) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }), 'schedule'),
     setDoneToTop: (on) => update((d) => ({ ...d, settings: { ...d.settings, doneToTop: on || undefined } })),
     setHideMeetingTimes: (hide) =>
       update((d) => ({ ...d, settings: { ...d.settings, hideMeetingTimes: hide || undefined } })),

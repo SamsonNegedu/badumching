@@ -4,6 +4,8 @@ import { goalById, goals } from './goals'
 import { plainText } from './text'
 import { parseISODate } from './week'
 import { planWorkback, workingDaysBetween } from './workback'
+import { weekRoom } from './capacity'
+import { toISODate } from './week'
 
 /**
  * A goal's reward board: its target, cover, rewards and phases. Rewards and phases are child
@@ -119,11 +121,12 @@ export function weekSteps(data: AppData, goalId: string, today: string, weekEnd:
   const steps = openSteps(data, goalId)
   const target = goalById(data, goalId)?.block.target
   if (!steps.length) return []
-  if (!target) return steps.slice(0, UNDATED_STEPS)
+  if (!target) return withinBudget(steps.slice(0, UNDATED_STEPS), goalById(data, goalId)?.block.budget)
   const span = Math.max(1, Math.floor(workingDaysBetween(today, target) / steps.length))
   const cards = steps.map((s, i) => ({ id: s.id, name: s.id, estimate: span, dependsOn: i ? [steps[i - 1].id] : [] }))
   const starts = new Map(planWorkback(cards, target, parseISODate(today)).tasks.map((t) => [t.cardId, t.start]))
-  return steps.filter((s) => (starts.get(s.id) ?? today) <= weekEnd)
+  const due = steps.filter((s) => (starts.get(s.id) ?? today) <= weekEnd)
+  return withinBudget(due, goalById(data, goalId)?.block.budget)
 }
 
 /** Starter phases for a new goal; they only fill blanks the person then edits. */
@@ -168,4 +171,65 @@ export function finishedPhases(before: AppData, after: AppData): { id: string; t
     if (steps.some((s) => s.done && wasDone.get(s.id) === false)) out.push({ id, total: steps.length })
   }
   return out
+}
+
+/** Steps, in order, whose estimates fit a weekly budget; the first always goes, so a week is never empty. */
+function withinBudget(steps: Block[], budget?: number): Block[] {
+  if (!budget) return steps
+  let used = 0
+  return steps.filter((s, i) => {
+    const m = s.minutes ?? 0
+    if (i > 0 && used + m > budget) return false
+    used += m
+    return true
+  })
+}
+
+export interface Forecast {
+  /** Estimated minutes left on open steps. */
+  remaining: number
+  steps: number
+  unestimated: number
+  budget?: number
+  weeksNeeded?: number
+  /** Projected finish at the weekly budget, as an ISO date. */
+  finish?: string
+  onTrack?: boolean
+  /** Minutes a week needed to finish by the target. */
+  neededPerWeek?: number
+}
+
+/** How long a goal's open steps take at its weekly budget, against its target. */
+export function goalForecast(data: AppData, goalId: string, today: string): Forecast | undefined {
+  const g = goalById(data, goalId)
+  if (!g) return undefined
+  const open = new Map<string, Block>()
+  const take = (b: Block) => {
+    if (b.type === 'todo' && !b.done && b.goalId === goalId) open.set(b.id, b)
+  }
+  for (const d of DAY_KEYS) walk(data.week.days[d], take)
+  for (const l of data.lists) walk(l.items, take)
+  const list = [...open.values()]
+  const remaining = list.reduce((n, b) => n + (b.minutes ?? 0), 0)
+  const out: Forecast = { remaining, steps: list.length, unestimated: list.filter((b) => !b.minutes).length }
+  const { budget, target } = g.block
+  if (budget) {
+    out.budget = budget
+    out.weeksNeeded = Math.ceil(remaining / budget)
+    const t = parseISODate(today)
+    out.finish = toISODate(new Date(t.getFullYear(), t.getMonth(), t.getDate() + out.weeksNeeded * 7))
+  }
+  if (target) {
+    const weeks = Math.max(1, Math.floor(daysBetween(today, target) / 7))
+    out.neededPerWeek = Math.ceil(remaining / weeks)
+    if (out.finish) out.onTrack = out.finish <= target
+  }
+  return out
+}
+
+/** The sum of goal budgets when it is more than the week's free time; undefined when it fits. */
+export function budgetsOverRoom(data: AppData): { budgets: number; room: number } | undefined {
+  const budgets = goals(data).reduce((n, g) => n + (g.block.budget ?? 0), 0)
+  const room = weekRoom(data.week, data.settings)
+  return budgets > room ? { budgets, room } : undefined
 }

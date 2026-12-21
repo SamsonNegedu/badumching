@@ -35,7 +35,9 @@ import { canHoldCalendar, holdsCalendar } from './months'
 import { formatEstimate, parseEstimate, planForward, planWorkback, prevWorkingDay, workingDaysBetween, type PlannedTask, type WorkbackCard } from './workback'
 import { plainText } from './text'
 import { DEFAULT_DAY_HOURS, blockMinutes, dayLoad, formatLoad, formatMinutes, parseMinutes, totalMinutes } from './capacity'
-import { goalBoard, weekSteps } from './board'
+import { budgetsOverRoom, goalBoard, goalForecast, weekSteps } from './board'
+import { goalTimeOn, inWorkHours, type PlanDay } from './schedule'
+import { dayCapacity, nextDayWithRoom as nextDayWithRoomFor } from './capacity'
 import { describeBalance, goalBalance, goalById, goals as goalsOf, goalsPages, goalStats, readout, weekAlignment, weekLinks, type Goal } from './goals'
 
 /**
@@ -1419,11 +1421,12 @@ const RAW_SPECS: ToolSpec[] = [
           },
         },
         confirmed: { type: 'boolean', description: 'true only after the user has seen this exact list and said yes. Never set it on your own.' },
+        allow_overfill: { type: 'boolean', description: 'true only when the user wants an item on a day that is already full.' },
       },
       required: ['goal', 'items', 'confirmed'],
     },
     annotations: { consequentialHint: true },
-    execute: ({ goal, items, confirmed }) => {
+    execute: ({ goal, items, confirmed, allow_overfill }) => {
       if (confirmed !== true) {
         throw new ToolError('Not added. Show the user the exact items first (text, day, estimate), ask, and call again with confirmed: true once they agree.')
       }
@@ -1432,6 +1435,7 @@ const RAW_SPECS: ToolSpec[] = [
       if (!list.length) throw new ToolError('Give at least one item: { text, where?, estimate? }.')
       if (list.length > 8) throw new ToolError('At most 8 items in one plan; agree on the first 8 and add the rest separately.')
       const current = goalBoard(useStore.getState().data, g.id, todayISO())?.current
+      const plannedOn = new Map<DayKey, number>()
       // Every item is checked before the first is added, so they all land or none do.
       const ready = list.map((it, i) => {
         const text = str(it.text).trim()
@@ -1462,6 +1466,16 @@ const RAW_SPECS: ToolSpec[] = [
           throw fail(`"${str(it.where)}" is not a day of this week. Use Monday…Friday, Weekend, today, tomorrow, or "goal".`)
         }
         if (place.loc?.kind !== 'day') throw fail(`"${str(it.where)}" is not a day of this week. Use Monday…Friday, Weekend, today, tomorrow, or "goal".`)
+        const day = place.loc.day
+        if (minutes && day !== 'notes' && allow_overfill !== true) {
+          const { data: d } = useStore.getState()
+          const planned = (plannedOn.get(day) ?? totalMinutes(dayLoad(d.week.days[day]))) + minutes
+          if (planned > dayCapacity(d.settings, day)) {
+            const alt = nextDayWithRoomFor(d.week, d.settings, day, minutes)
+            throw fail(`${DAY_LABEL[day]} would be over its ${formatMinutes(dayCapacity(d.settings, day))}.${alt ? ` ${DAY_LABEL[alt]} has room.` : ' No later day has room.'} Pick another day, or pass allow_overfill: true if the user wants it there anyway.`)
+          }
+          plannedOn.set(day, planned)
+        }
         return { text, extra, loc: place.loc, parentId: undefined as string | undefined, note: `"${text}" on ${place.label}${took}` }
       })
       for (const r of ready) useStore.getState().addBlock(r.loc, esc(r.text), 'todo', r.parentId, r.extra)
@@ -1744,6 +1758,109 @@ const RAW_SPECS: ToolSpec[] = [
       const steps = weekSteps(data, g.id, todayISO(), end)
       if (!steps.length) return `Nothing from "${g.label}" needs to land this week.`
       return `For "${g.label}" this week: ${steps.map((s) => `${describe(s).replace(/ \[goal:[^\]]*\]$/, '')} (id ${shortId(s.id)})`).join('; ')}. Ask which to place and on which day, then move_item.`
+    },
+  },
+  {
+    name: 'forecast_goal',
+    description:
+      "How long a goal's open steps take: estimated time left (and steps with no estimate), its weekly budget, the projected finish at that budget, whether that beats the target, and the weekly time needed to make the target.",
+    inputSchema: { type: 'object', properties: { goal: { type: 'string' } }, required: ['goal'] },
+    annotations: { readOnlyHint: true },
+    execute: ({ goal }) => {
+      const g = resolveGoal(str(goal))
+      const { data } = useStore.getState()
+      const f = goalForecast(data, g.id, todayISO())!
+      const lines = [`◎ ${g.label}: ${formatMinutes(f.remaining) || '0m'} left over ${f.steps} open step${f.steps === 1 ? '' : 's'}${f.unestimated ? ` (${f.unestimated} without an estimate)` : ''}.`]
+      if (f.budget) lines.push(`Budget ${formatMinutes(f.budget)} a week → about ${f.weeksNeeded} week${f.weeksNeeded === 1 ? '' : 's'}, finishing ${f.finish}.`)
+      else lines.push('No weekly budget yet; set_goal_budget gives it one.')
+      if (g.block.target) lines.push(`Target ${g.block.target}: ${f.onTrack === undefined ? '' : f.onTrack ? 'on track. ' : 'behind at this budget. '}Needs about ${formatMinutes(f.neededPerWeek ?? 0) || '0m'} a week.`)
+      const over = budgetsOverRoom(data)
+      if (over) lines.push(`All goal budgets add up to ${formatMinutes(over.budgets)}, more than the ${formatMinutes(over.room)} still free this week.`)
+      return lines.join('\n')
+    },
+  },
+  {
+    name: 'set_goal_budget',
+    description: 'Set the time a week set aside for a goal (such as 5h or 90m), or "none" to clear it.',
+    inputSchema: { type: 'object', properties: { goal: { type: 'string' }, budget: { type: 'string' } }, required: ['goal', 'budget'] },
+    execute: ({ goal, budget }) => {
+      const g = resolveGoal(str(goal))
+      const raw = str(budget).trim()
+      const minutes = raw.toLowerCase() === 'none' ? undefined : parseMinutes(raw)
+      if (raw.toLowerCase() !== 'none' && !minutes) throw new ToolError(`"${raw}" is not a length of time; use 5h, 90m, or "none".`)
+      useStore.getState().updateBlock({ kind: 'list', listId: g.pageId }, g.id, { budget: minutes ?? undefined }, goalParent(g))
+      return minutes ? `"${g.label}" gets ${formatMinutes(minutes)} a week.` : `"${g.label}" has no weekly budget now.`
+    },
+  },
+  {
+    name: 'set_day_capacity',
+    description: 'Set how many hours a weekday (1 to 16, or 0 for the default) and the weekend (0 to 16; 0 keeps the weekend free) hold for planning.',
+    inputSchema: { type: 'object', properties: { weekday_hours: { type: 'number' }, weekend_hours: { type: 'number' } } },
+    execute: ({ weekday_hours, weekend_hours }) => {
+      const store = useStore.getState()
+      const done: string[] = []
+      const read = (v: unknown, name: string) => {
+        const h = Number(v)
+        if (!Number.isFinite(h) || h < 0 || h > 16) throw new ToolError(`${name} must be 0 to 16.`)
+        return h
+      }
+      if (weekday_hours !== undefined && weekday_hours !== '') {
+        const h = read(weekday_hours, 'weekday_hours')
+        store.setDayHours(h > 0 ? h : undefined)
+        done.push(`weekdays ${h > 0 ? `${h}h` : 'default'}`)
+      }
+      if (weekend_hours !== undefined && weekend_hours !== '') {
+        const h = read(weekend_hours, 'weekend_hours')
+        store.setSchedule({ weekendHours: h })
+        done.push(`weekend ${h}h`)
+      }
+      if (!done.length) throw new ToolError('Give weekday_hours, weekend_hours, or both.')
+      return `Capacity: ${done.join(', ')}.`
+    },
+  },
+  {
+    name: 'set_goal_time',
+    description:
+      'Set when goal work happens on each day (HH:MM, or "none" for no goal time that day) and the working hours on weekdays, inside which nothing about goals interrupts. Days: monday…friday, weekdays (all five), weekend.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        days: { type: 'string', description: 'monday…friday, weekdays, or weekend.' },
+        time: { type: 'string', description: 'HH:MM, or "none".' },
+        work_start: { type: 'string', description: 'HH:MM start of work on weekdays.' },
+        work_end: { type: 'string', description: 'HH:MM end of work on weekdays.' },
+      },
+    },
+    execute: ({ days, time, work_start, work_end }) => {
+      const store = useStore.getState()
+      const s = store.data.settings
+      const hhmm = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
+      const out: string[] = []
+      const d = str(days).trim().toLowerCase()
+      if (d) {
+        const keys: Record<string, PlanDay[]> = { weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'], weekend: ['weekend'], monday: ['mon'], tuesday: ['tue'], wednesday: ['wed'], thursday: ['thu'], friday: ['fri'] }
+        const which = keys[d]
+        if (!which) throw new ToolError('days must be monday…friday, weekdays, or weekend.')
+        const t = str(time).trim().toLowerCase()
+        if (t !== 'none' && !hhmm(t)) throw new ToolError('time must be HH:MM (24-hour) or "none".')
+        const next = { ...(s.goalTimes ?? {}) }
+        for (const k of which) next[k] = t === 'none' ? '' : t
+        store.setSchedule({ goalTimes: next })
+        out.push(`goal time on ${d}: ${t}`)
+      }
+      const a = str(work_start).trim()
+      const b = str(work_end).trim()
+      if (a || b) {
+        if (!hhmm(a) || !hhmm(b) || a >= b) throw new ToolError('Give work_start and work_end as HH:MM, start before end.')
+        store.setSchedule({ workHours: { start: a, end: b } })
+        out.push(`work ${a}–${b}`)
+      }
+      if (!out.length) throw new ToolError('Give days and time, work_start and work_end, or both.')
+      const clash = (['mon', 'tue', 'wed', 'thu', 'fri'] as PlanDay[]).filter((k) => {
+        const gt = goalTimeOn(useStore.getState().data.settings, k)
+        return gt && inWorkHours(useStore.getState().data.settings, k, gt)
+      })
+      return `Set ${out.join('; ')}.${clash.length ? ` Note: the goal time falls inside work hours on ${clash.join(', ')}.` : ''}`
     },
   },
   {

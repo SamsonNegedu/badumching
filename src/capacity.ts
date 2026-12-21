@@ -1,4 +1,4 @@
-import type { Block, Meeting } from './types'
+import type { Block, DayKey, Meeting, Settings, Week } from './types'
 
 /**
  * Capacity: how much of a day is spoken for. Meetings bring their length from the calendar;
@@ -105,4 +105,23 @@ export const totalMinutes = (l: Load) => l.meetings + l.todos
 /** "4h45", or "~4h45" when some of it is assumed. */
 export function formatLoad(l: Load): string {
   return `${l.assumed ? '~' : ''}${formatMinutes(totalMinutes(l))}`
+}
+
+/** Minutes a day holds: weekday hours on weekdays, weekend hours on the weekend (absent → weekday hours). */
+export function dayCapacity(settings: Settings, day: DayKey): number {
+  const weekday = settings.dayHours ?? DEFAULT_DAY_HOURS
+  return (day === 'weekend' ? (settings.weekendHours ?? weekday) : weekday) * 60
+}
+
+const PLANNABLE: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'weekend']
+
+/** The first day after `from` (in week order) with room for `minutes` more; undefined when none has. */
+export function nextDayWithRoom(week: Week, settings: Settings, from: DayKey, minutes: number): DayKey | undefined {
+  const start = PLANNABLE.indexOf(from)
+  return PLANNABLE.slice(start + 1).find((d) => totalMinutes(dayLoad(week.days[d] ?? [])) + minutes <= dayCapacity(settings, d))
+}
+
+/** Free minutes left across the planned days of a week. */
+export function weekRoom(week: Week, settings: Settings): number {
+  return PLANNABLE.reduce((n, d) => n + Math.max(0, dayCapacity(settings, d) - totalMinutes(dayLoad(week.days[d] ?? []))), 0)
 }
