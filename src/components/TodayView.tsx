@@ -3,10 +3,10 @@ import { useStore } from '../store'
 import { goalById } from '../goals'
 import { plainText } from '../text'
 import { activeGoal } from '../board'
-import { checkinDue, clockOf, dayKeyOf, dayShare, missedCheckin } from '../daily'
+import { checkinDue, checkinOn, checkinStreak, clockOf, dayKeyOf, dayShare, daysAgo, missedCheckin } from '../daily'
 import { journalLine } from '../journal'
 import { DEFAULT_DAY_HOURS } from '../capacity'
-import { toISODate } from '../week'
+import { parseISODate, toISODate } from '../week'
 import type { DayKey, Mood } from '../types'
 import { TodoSection } from './TodoSection'
 import { GoalStrip } from './WeekView'
@@ -32,7 +32,8 @@ export function TodayView() {
   const day = dayKeyOf(now)
   const live = toISODate(now) >= data.week.start
   const hours = day === 'weekend' ? (data.settings.weekendHours ?? data.settings.dayHours ?? DEFAULT_DAY_HOURS) : (data.settings.dayHours ?? DEFAULT_DAY_HOURS)
-  const missed = live ? missedCheckin(data, day) : undefined
+  const todayIso = toISODate(now)
+  const missed = missedCheckin(data, todayIso)
   const rewards = [
     ...new Set(
       (data.week.days[day] ?? []).flatMap((it) => {
@@ -66,8 +67,8 @@ export function TodayView() {
       {live && rewards.length > 0 && (
         <p className="today-rewards">Today moves you toward: {rewards.join(' · ')}</p>
       )}
-      {missed && <Checkin day={missed} label={`How did ${DAY_NAME[missed]} go?`} />}
-      {live && checkinDue(data.settings, day, clockOf(now)) && <Checkin day={day} label="How did today go?" />}
+      {missed && <Checkin date={missed} day={dayKeyOf(parseISODate(missed))} label={daysAgo(todayIso, missed) === 1 ? `How did yesterday go?` : `How did ${DAY_NAME[dayKeyOf(parseISODate(missed))]} go?`} />}
+      {checkinDue(data.settings, day, clockOf(now)) && <Checkin date={todayIso} day={day} label="How did today go?" />}
     </div>
   )
   if (!goal) return today
@@ -81,21 +82,23 @@ export function TodayView() {
   )
 }
 
-function Checkin({ day, label }: { day: Exclude<DayKey, 'notes'>; label: string }) {
+function Checkin({ date, day, label }: { date: string; day: Exclude<DayKey, 'notes'>; label: string }) {
   const data = useStore((s) => s.data)
   const setCheckin = useStore((s) => s.setCheckin)
   const [note, setNote] = useState('')
   const [noJournal, setNoJournal] = useState(false)
-  const done = data.week.checkins?.[day]
+  const done = checkinOn(data, date)
   const goal = activeGoal(data, toISODate(new Date()))
   if (done?.skipped) return null
   if (done?.mood) {
-    const share = goal ? dayShare(data, goal.id, day) : 0
+    const share = goal && date >= data.week.start ? dayShare(data, goal.id, day) : 0
+    const streak = checkinStreak(data, toISODate(new Date()))
     return (
       <section className="checkin done" aria-live="polite">
         <span>Checked in: {done.mood}.</span>
         {goal && share > 0 && <span> That moved {goal.name} {share}% along.</span>}
         {done.mood === 'rough' && <span> Tomorrow can be smaller: tick a step's smallest version and it counts.</span>}
+        {streak > 1 && <span className="checkin-streak"> {streak} days in a row.</span>}
       </section>
     )
   }
@@ -109,7 +112,7 @@ function Checkin({ day, label }: { day: Exclude<DayKey, 'notes'>; label: string 
             className={'checkin-mood ' + m}
             onClick={() => {
               if (note.trim() && !journalLine(note.trim(), goal?.id)) return setNoJournal(true)
-              setCheckin(day, { mood: m })
+              setCheckin(date, { mood: m })
             }}
           >
             {text}
@@ -118,7 +121,7 @@ function Checkin({ day, label }: { day: Exclude<DayKey, 'notes'>; label: string 
       </div>
       <textarea className="checkin-note" rows={2} placeholder="A line for the journal (optional)" value={note} onChange={(e) => setNote(e.target.value)} aria-label="A line for the journal" />
       {noJournal && <p className="settings-note">There's no journal page to keep that line. Make one from New page, or clear the line to check in without it.</p>}
-      <button className="checkin-skip" onClick={() => setCheckin(day, { skipped: true })}>
+      <button className="checkin-skip" onClick={() => setCheckin(date, { skipped: true })}>
         Not today
       </button>
     </section>

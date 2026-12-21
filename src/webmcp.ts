@@ -39,7 +39,7 @@ import { celebrateGoal } from './celebration'
 import { openEntry as openEntryAt, journalLine } from './journal'
 import { activeGoal, budgetsOverRoom, goalBoard, goalForecast, weekSteps } from './board'
 import { goalWeeks, moodSummary, weekNotes } from './goalReview'
-import { checkinDue, clockOf, dayKeyOf, dayShare, goalHabits, goalNotes } from './daily'
+import { checkinDue, checkinOn, clockOf, dateOfDay, dayKeyOf, dayShare, goalHabits, goalNotes } from './daily'
 import { goalTimeOn, inWorkHours, type PlanDay } from './schedule'
 import { dayCapacity, nextDayWithRoom as nextDayWithRoomFor } from './capacity'
 import { describeBalance, goalBalance, goalById, goals as goalsOf, goalsPages, goalStats, readout, weekAlignment, weekLinks, type Goal } from './goals'
@@ -1887,7 +1887,7 @@ const RAW_SPECS: ToolSpec[] = [
       }
       const a = activeGoal(data, todayISO())
       if (a) lines.push(`Nearest goal: ${a.name}${a.daysLeft !== undefined ? `, ${a.daysLeft} days left` : ''}.`)
-      const c = data.week.checkins?.[day]
+      const c = checkinOn(data, todayISO())
       lines.push(c?.mood ? `Checked in: ${c.mood}.` : checkinDue(data.settings, day, clockOf(now)) ? 'Check-in is due: ask how today went, then check_in.' : 'Check-in is not due yet.')
       return lines.join('\n')
     },
@@ -1930,7 +1930,7 @@ const RAW_SPECS: ToolSpec[] = [
       const key = (q ? DAY_BY_NAME[q] : dayKeyOf(new Date())) as DayKey | undefined
       if (!key || key === 'notes') throw new ToolError('day must be Monday…Friday or Weekend.')
       const store = useStore.getState()
-      store.setCheckin(key, { mood: m })
+      store.setCheckin(dateOfDay(store.data.week.start, key), { mood: m })
       const { data } = useStore.getState()
       const a = activeGoal(data, todayISO())
       const lines = [`Checked in for ${DAY_LABEL[key]}: ${m}.`]
@@ -2384,7 +2384,7 @@ const RAW_SPECS: ToolSpec[] = [
       const m = str(mood).trim().toLowerCase()
       if (m && m !== 'great' && m !== 'ok' && m !== 'rough') throw new ToolError('mood must be great, ok, or rough.')
       if (m) lines.push(`- ${going ? 'Checked in' : 'Check in'}: ${m}`)
-      else if (!data.week.checkins?.[dayKey]) lines.push('- No check-in yet: ask how the day went (great, ok or rough) and pass mood')
+      else if (!checkinOn(data, dateOfDay(data.week.start, dayKey))) lines.push('- No check-in yet: ask how the day went (great, ok or rough) and pass mood')
       if (journalPage) lines.push(`- ${going ? 'Opened' : 'Open'} today's entry in ${journalPage.name}${line ? ` with "${line}"` : ''}`)
       else if (line) lines.push('- There is no journal page to write in (create_page can make one)')
       if (!going) {
@@ -2393,14 +2393,16 @@ const RAW_SPECS: ToolSpec[] = [
       }
 
       const store = useStore.getState()
-      if (finished.length) store.setDoneMany(finished.map((f) => f.ref), true)
-      if (m) store.setCheckin(dayKey, { mood: m as Mood })
-      if (toKey && open.length) store.moveMany(open.map((f) => f.ref), { kind: 'day', day: toKey })
-      if (journalPage) {
-        const entry = openEntry(journalPage.id, toISODate(new Date()))
-        if (line) useStore.getState().addBlock(entry, esc(line), 'text')
-        useStore.getState().setView({ name: 'list', listId: journalPage.id })
-      }
+      store.group(() => {
+        if (finished.length) store.setDoneMany(finished.map((f) => f.ref), true)
+        if (m) store.setCheckin(dateOfDay(data.week.start, dayKey), { mood: m as Mood })
+        if (toKey && open.length) store.moveMany(open.map((f) => f.ref), { kind: 'day', day: toKey })
+        if (journalPage) {
+          const entry = openEntry(journalPage.id, toISODate(new Date()))
+          if (line) useStore.getState().addBlock(entry, esc(line), 'text')
+        }
+      })
+      if (journalPage) useStore.getState().setView({ name: 'list', listId: journalPage.id })
       return lines.join('\n')
     },
   },
@@ -3391,7 +3393,7 @@ const RAW_SPECS: ToolSpec[] = [
         const over = isLast ? budgetsOverRoom(useStore.getState().data) : undefined
         if (over) lines.push(`Goal budgets add up to ${formatMinutes(over.budgets)}, more than the ${formatMinutes(over.room)} free this week.`)
       }
-      const moods = moodSummary(w)
+      const moods = moodSummary(w, useStore.getState().data)
       if (moods) lines.push(`Check-ins: ${moods}.`)
       const wn = weekNotes(useStore.getState().data, w)
       if (wn.length) lines.push(`Journal that week: ${wn.map((n) => `${n.date} "${n.text}"`).join('; ')}`)

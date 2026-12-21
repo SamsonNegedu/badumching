@@ -49,9 +49,14 @@ export function goalWeeks(data: AppData, week: Week, today: string): GoalWeek[] 
 const MOOD_WORD: Record<Mood, string> = { great: 'great', ok: 'ok', rough: 'rough' }
 
 /** "2 great, 2 ok, 1 rough", or undefined when no day was checked in. */
-export function moodSummary(week: Week): string | undefined {
+export function moodSummary(week: Week, data?: AppData): string | undefined {
   const n: Record<Mood, number> = { great: 0, ok: 0, rough: 0 }
-  for (const c of Object.values(week.checkins ?? {})) if (c?.mood) n[c.mood]++
+  const days = new Map(Object.entries(week.checkins ?? {}).map(([k, c]) => [k, c]))
+  const end = new Date(`${week.start}T12:00:00`)
+  end.setDate(end.getDate() + 6)
+  const last = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`
+  for (const [date, c] of Object.entries(data?.checkins ?? {})) if (date >= week.start && date <= last) days.set(date, c)
+  for (const c of days.values()) if (c?.mood) n[c.mood]++
   const parts = (Object.keys(n) as Mood[]).filter((m) => n[m]).map((m) => `${n[m]} ${MOOD_WORD[m]}`)
   return parts.length ? parts.join(', ') : undefined
 }

@@ -426,7 +426,7 @@ function GoalWeekPanel() {
   const today = toISODate(new Date())
   const rows = useMemo(() => (week ? goalWeeks(data, week, today) : []), [data, week, today])
   if (!week) return null
-  const moods = moodSummary(week)
+  const moods = moodSummary(week, data)
   const notes = weekNotes(data, week)
   const over = budgetsOverRoom(data)
   if (!rows.length && !moods && !notes.length) return null

@@ -1,9 +1,9 @@
-import type { AppData, Block, DayKey, Settings } from './types'
+import type { AppData, Block, Checkin, DayKey, Settings } from './types'
 import { DAY_KEYS } from './types'
 import { goalTimeOn, inWorkHours } from './schedule'
 import { goalById } from './goals'
 import { plainText } from './text'
-import { parseISODate } from './week'
+import { dayDate, parseISODate, toISODate } from './week'
 
 /**
  * Daily use: which day today is on the week, when the end-of-day check-in is due, the one missed
@@ -29,15 +29,54 @@ export function checkinDue(settings: Settings, day: Exclude<DayKey, 'notes'>, no
   return now >= from
 }
 
-const ORDER: Exclude<DayKey, 'notes'>[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'weekend']
+/** The check-in for a date: the dated record, else an older one kept on that date's week column. */
+export function checkinOn(data: AppData, date: string): Checkin | undefined {
+  const dated = data.checkins?.[date]
+  if (dated) return dated
+  const d = parseISODate(date)
+  for (const w of [data.week, ...data.archive]) {
+    const end = toISODate(dayDate(w.start, 6))
+    if (date >= w.start && date <= end) return w.checkins?.[dayKeyOf(d)]
+  }
+  return undefined
+}
 
-/** Yesterday on this week, when it had a plan, no check-in, and today has none yet; answering today drops it. */
-export function missedCheckin(data: AppData, today: Exclude<DayKey, 'notes'>): Exclude<DayKey, 'notes'> | undefined {
-  const i = ORDER.indexOf(today)
-  if (i <= 0) return undefined
-  const prev = ORDER[i - 1]
-  if (data.week.checkins?.[today] || data.week.checkins?.[prev]) return undefined
-  return data.week.days[prev]?.length ? prev : undefined
+/** The ISO date a week column stands for: today when today is in it, else its first day. */
+export function dateOfDay(weekStartIso: string, day: Exclude<DayKey, 'notes'>, now = new Date()): string {
+  const today = toISODate(now)
+  const offset = day === 'weekend' ? 5 : ['mon', 'tue', 'wed', 'thu', 'fri'].indexOf(day)
+  const first = toISODate(dayDate(weekStartIso, offset))
+  if (day === 'weekend' && today >= first && today <= toISODate(dayDate(weekStartIso, 6))) return today
+  return first
+}
+
+/** What was planned on a date's week column, in whichever week (current or archived) holds it. */
+function plannedOn(data: AppData, date: string): number {
+  for (const w of [data.week, ...data.archive]) {
+    if (date >= w.start && date <= toISODate(dayDate(w.start, 6))) return w.days[dayKeyOf(parseISODate(date))]?.length ?? 0
+  }
+  return 0
+}
+
+/** Yesterday, when it had a plan and no check-in, and today has none yet; answering today drops it. */
+export function missedCheckin(data: AppData, today: string): string | undefined {
+  const y = parseISODate(today)
+  y.setDate(y.getDate() - 1)
+  const prev = toISODate(y)
+  if (checkinOn(data, today) || checkinOn(data, prev)) return undefined
+  return plannedOn(data, prev) ? prev : undefined
+}
+
+/** Consecutive days with a check-in (a skip counts), ending today or, before today's, yesterday. */
+export function checkinStreak(data: AppData, today: string): number {
+  const d = parseISODate(today)
+  if (!checkinOn(data, today)) d.setDate(d.getDate() - 1)
+  let n = 0
+  while (checkinOn(data, toISODate(d))) {
+    n++
+    d.setDate(d.getDate() - 1)
+  }
+  return n
 }
 
 function walk(blocks: Block[] | undefined, fn: (b: Block) => void) {

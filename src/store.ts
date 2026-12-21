@@ -538,7 +538,10 @@ interface Store {
   /** Hours of work a weekday holds, for the capacity readout; undefined goes back to the default. */
   setDayHours(hours?: number): void
   /** Record (or wave away) a day's end-of-day check-in. */
-  setCheckin(day: DayKey, checkin: Checkin): void
+  /** Record the check-in for an ISO date. */
+  setCheckin(date: string, checkin: Checkin): void
+  /** Run several changes as one undo step. */
+  group<T>(fn: () => T): T
   /** Weekend hours, goal times and work hours. */
   setSchedule(patch: Partial<Pick<AppData['settings'], 'weekendHours' | 'goalTimes' | 'workHours'>>): void
   /** Settings › Checked off: whether a to-do rises to the top of its list when checked. */
@@ -620,6 +623,9 @@ export const useStore = create<Store>((set, get) => {
   const future: AppData[] = []
   let lastKey: string | null = null
   let lastAt = 0
+  /** Inside group(): the first change pushes an undo step, the rest fold into it. */
+  let groupDepth = 0
+  let groupPushed = false
 
   const FULL = 'This browser’s storage is full, so that change was not saved. Remove a photo or two.'
   /** Save, and say so when the browser has no room left (photos are the usual reason). */
@@ -631,7 +637,8 @@ export const useStore = create<Store>((set, get) => {
   const update = (fn: (d: AppData) => AppData, key?: string) => {
     const before = get().data
     const data = { ...fn(before), updatedAt: Date.now() }
-    const folds = key != null && key === lastKey && data.updatedAt - lastAt < COALESCE_MS
+    const folds = groupDepth > 0 ? groupPushed : key != null && key === lastKey && data.updatedAt - lastAt < COALESCE_MS
+    if (groupDepth > 0) groupPushed = true
     if (!folds) {
       past.push(before)
       serials.push(++serial)
@@ -1559,8 +1566,17 @@ export const useStore = create<Store>((set, get) => {
         settings: !on && d.settings.goalsPageId === listId ? { ...d.settings, goalsPageId: undefined } : d.settings,
       })),
     setDayHours: (dayHours) => update((d) => ({ ...d, settings: { ...d.settings, dayHours } }), 'day-hours'),
-    setCheckin: (day, checkin) =>
-      update((d) => ({ ...d, week: { ...d.week, checkins: { ...d.week.checkins, [day]: checkin } } }), 'checkin'),
+    setCheckin: (date, checkin) => update((d) => ({ ...d, checkins: { ...d.checkins, [date]: checkin } }), 'checkin'),
+    group: (fn) => {
+      groupDepth++
+      if (groupDepth === 1) groupPushed = false
+      try {
+        return fn()
+      } finally {
+        groupDepth--
+        lastKey = null
+      }
+    },
     setSchedule: (patch) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }), 'schedule'),
     setDoneToTop: (on) => update((d) => ({ ...d, settings: { ...d.settings, doneToTop: on || undefined } })),
     setHideMeetingTimes: (hide) =>

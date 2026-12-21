@@ -6,7 +6,7 @@ vi.mock('./text', () => {
   return { plainText, textLength: (h: string) => plainText(h).length, isBlankHtml: (h: string) => plainText(h) === '', looksLikeUrl: () => false, normalizeUrl: (s: string) => s }
 })
 
-import { checkinDue, dayKeyOf, dayShare, goalHabits, goalNotes, missedCheckin } from './daily'
+import { checkinDue, checkinOn, checkinStreak, dateOfDay, dayKeyOf, dayShare, goalHabits, goalNotes, missedCheckin } from './daily'
 
 const todo = (id: string, extra: Partial<Block> = {}): Block => ({ id, type: 'todo', text: id, done: false, ...extra })
 const days = (over: Partial<Record<DayKey, Block[]>> = {}): Week['days'] => ({ mon: [], tue: [], wed: [], thu: [], fri: [], weekend: [], notes: [], ...over })
@@ -40,15 +40,38 @@ describe('check-in timing', () => {
 
 describe('missed check-in', () => {
   // AC-44
-  it('offers yesterday once, and nothing on Monday', () => {
+  it('offers yesterday once, by date', () => {
     const planned = () => base({ week: { id: 'w', start: '2026-12-21', days: days({ tue: [todo('t')] }) } })
-    expect(missedCheckin(planned(), 'wed')).toBe('tue')
-    expect(missedCheckin(base(), 'wed')).toBeUndefined()
-    const answered = planned()
-    answered.week.checkins = { wed: { mood: 'ok' } }
-    expect(missedCheckin(answered, 'wed')).toBeUndefined()
-    expect(missedCheckin(base({ week: { id: 'w', start: '2026-12-21', days: days(), checkins: { tue: { skipped: true } } } }), 'wed')).toBeUndefined()
-    expect(missedCheckin(base(), 'mon')).toBeUndefined()
+    expect(missedCheckin(planned(), '2026-12-23')).toBe('2026-12-22')
+    expect(missedCheckin(base(), '2026-12-23')).toBeUndefined()
+    expect(missedCheckin({ ...planned(), checkins: { '2026-12-23': { mood: 'ok' } } }, '2026-12-23')).toBeUndefined()
+    expect(missedCheckin(base({ week: { id: 'w', start: '2026-12-21', days: days(), checkins: { tue: { skipped: true } } } }), '2026-12-23')).toBeUndefined()
+  })
+  it('offers last Sunday on Monday from the archived week', () => {
+    const d = base({ week: { id: 'w2', start: '2026-12-28', days: days() }, archive: [{ id: 'w', start: '2026-12-21', days: days({ weekend: [todo('run')] }) }] })
+    expect(missedCheckin(d, '2026-12-28')).toBe('2026-12-27')
+  })
+})
+
+describe('dated check-ins', () => {
+  it('keeps Saturday and Sunday apart', () => {
+    const d = base({ checkins: { '2026-12-26': { mood: 'great' } } })
+    expect(checkinOn(d, '2026-12-26')?.mood).toBe('great')
+    expect(checkinOn(d, '2026-12-27')).toBeUndefined()
+  })
+  it('still reads an older check-in kept on the week column', () => {
+    const d = base({ week: { id: 'w', start: '2026-12-21', days: days(), checkins: { tue: { mood: 'ok' } } } })
+    expect(checkinOn(d, '2026-12-22')?.mood).toBe('ok')
+  })
+  it('works out a column\'s date, today for the weekend when it is the weekend', () => {
+    expect(dateOfDay('2026-12-21', 'wed', new Date(2026, 11, 21))).toBe('2026-12-23')
+    expect(dateOfDay('2026-12-21', 'weekend', new Date(2026, 11, 27))).toBe('2026-12-27')
+  })
+  it('counts a streak back from today or yesterday', () => {
+    const d = base({ checkins: { '2026-12-20': { mood: 'ok' }, '2026-12-21': { skipped: true }, '2026-12-22': { mood: 'great' } } })
+    expect(checkinStreak(d, '2026-12-22')).toBe(3)
+    expect(checkinStreak(d, '2026-12-23')).toBe(3)
+    expect(checkinStreak(d, '2026-12-24')).toBe(0)
   })
 })
 

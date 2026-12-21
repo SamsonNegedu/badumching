@@ -32,7 +32,7 @@ const page = (name: string) => data().lists.find((l) => l.name === name)!
 beforeEach(async () => {
   const s = useStore.getState()
   // An empty planner, and an undo stack with nothing left over from the test before.
-  s.replaceData({ ...data(), week: { ...data().week, checkins: undefined, days: { mon: [], tue: [], wed: [], thu: [], fri: [], weekend: [], notes: [] } }, lists: [], archive: [] })
+  s.replaceData({ ...data(), checkins: undefined, week: { ...data().week, checkins: undefined, days: { mon: [], tue: [], wed: [], thu: [], fri: [], weekend: [], notes: [] } }, lists: [], archive: [] })
   while ((await call('undo_last')).startsWith('"')) {
     /* drop actions the last test left behind */
   }
@@ -423,7 +423,7 @@ describe('daily tools', () => {
     useStore.getState().addList('Journal', 'journal')
     await call('add_items', { items: [{ text: 'Mock paper', where: 'today', goal: 'Pass B1', estimate: '1h' }] })
     const out = await call('check_in', { mood: 'rough', note: 'Too tired' })
-    expect(data().week.checkins?.tue).toEqual({ mood: 'rough' })
+    expect(data().checkins?.['2026-12-22']).toEqual({ mood: 'rough' })
     expect(out).toMatch(/Wrote "Too tired" in the journal, linked to Pass B1/)
     expect(out).toMatch(/Offer: move "Mock paper" to Wednesday/)
     const j = data().lists.find((l) => l.kind === 'journal')!
@@ -461,7 +461,11 @@ describe('close_day check-in', () => {
     try {
       expect(await call('close_day', {})).toMatch(/No check-in yet: ask how the day went/)
       await call('close_day', { mood: 'ok', confirmed: true })
-      expect(data().week.checkins?.tue).toEqual({ mood: 'ok' })
+      expect(data().checkins?.['2026-12-22']).toEqual({ mood: 'ok' })
+      // AC-41: the whole wrap-up is one undo step.
+      const before = useStore.getState().historyLength()
+      await call('close_day', { mood: 'great', confirmed: true })
+      expect(useStore.getState().historyLength()).toBe(before + 1)
     } finally {
       vi.useRealTimers()
     }

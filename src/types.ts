@@ -134,6 +134,7 @@ export interface Week {
   /** One line under the title: what this week is for. */
   intention?: string
   /** End-of-day check-ins, by day. */
+  /** Older check-ins, by week column; new ones go to AppData.checkins by date. */
   checkins?: Partial<Record<DayKey, Checkin>>
 }
 
@@ -312,4 +313,6 @@ export interface AppData {
   order?: string[]
   routines: Routine[]
   settings: Settings
+  /** End-of-day check-ins by ISO date; they outlive the week they were made in. */
+  checkins?: Record<string, Checkin>
 }
