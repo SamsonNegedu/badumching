@@ -106,6 +106,9 @@ input {
   height: 100vh;
   /* Phones: the visible height, so the bottom of the app isn't under Safari's toolbar. */
   height: 100dvh;
+  /* Installed to the home screen, the app runs edge to edge: keep clear of the notch and home bar. */
+  padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0) env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+  box-sizing: border-box;
 }
 
 /* ————— sidebar ————— */
