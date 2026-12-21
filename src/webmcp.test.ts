@@ -368,3 +368,35 @@ describe('hidden board children', () => {
     expect(kids[0].children?.map((k) => k.id)).toEqual(['b'])
   })
 })
+
+describe('time and capacity tools', () => {
+  beforeEach(() => {
+    useStore.getState().addList('Goals', 'doc', { goals: true, items: [{ id: 'g1', type: 'goal', text: 'Pass B1' } as Block] })
+  })
+  // AC-78
+  it('sets a budget and forecasts from it', async () => {
+    await call('add_items', { items: [{ text: 'Paper', where: 'Monday', goal: 'Pass B1', estimate: '3h' }] })
+    expect(await call('set_goal_budget', { goal: 'Pass B1', budget: '90m' })).toMatch(/1h30 a week/)
+    expect(await call('forecast_goal', { goal: 'Pass B1' })).toMatch(/3h left over 1 open step[\s\S]*about 2 weeks/)
+    await expect(call('set_goal_budget', { goal: 'Pass B1', budget: 'lots' })).rejects.toThrow(/not a length/)
+  })
+  it('sets weekday and weekend capacity', async () => {
+    expect(await call('set_day_capacity', { weekday_hours: 6, weekend_hours: 3 })).toMatch(/weekdays 6h, weekend 3h/)
+    expect(data().settings).toMatchObject({ dayHours: 6, weekendHours: 3 })
+  })
+  // AC-74, AC-78
+  it('plan_goal refuses to overfill a day and names one with room', async () => {
+    await call('set_day_capacity', { weekday_hours: 2 })
+    await call('add_items', { items: [{ text: 'Busy', where: 'Monday', estimate: '90m' }] })
+    await expect(call('plan_goal', { goal: 'Pass B1', confirmed: true, items: [{ text: 'Drills', where: 'Monday', estimate: '1h' }] })).rejects.toThrow(/Monday would be over its 2h\. Tuesday has room/)
+    await call('plan_goal', { goal: 'Pass B1', confirmed: true, allow_overfill: true, items: [{ text: 'Drills', where: 'Monday', estimate: '1h' }] })
+    expect(data().week.days.mon.map((b) => b.text)).toEqual(['Busy', 'Drills'])
+  })
+  // AC-31, AC-32
+  it('sets goal times and work hours, and warns on a clash', async () => {
+    expect(await call('set_goal_time', { days: 'weekdays', time: '18:30', work_start: '09:00', work_end: '17:30' })).toMatch(/Set goal time on weekdays: 18:30; work 09:00–17:30\.$/)
+    expect(await call('set_goal_time', { days: 'friday', time: '12:00' })).toMatch(/inside work hours on fri/)
+    await call('set_goal_time', { days: 'weekend', time: 'none' })
+    expect(data().settings.goalTimes).toMatchObject({ mon: '18:30', fri: '12:00', weekend: '' })
+  })
+})

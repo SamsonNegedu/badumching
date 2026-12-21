@@ -153,4 +153,7 @@
 | AC-5 | #18 | observed: board week list "moves you toward"; tag tooltip in src/components/BlockItem.tsx |
 | AC-7 | #18 | src/board.test.ts finishedPhases suite |
 | AC-51 | #18 | src/components/useTint.ts; amended to one sampled tint |
+| AC-69..AC-74, AC-78 | #20 | src/time.test.ts; src/webmcp.test.ts "time and capacity tools"; board forecast observed |
+| AC-75 | #20 (budget part) | src/time.test.ts "keeps the week proposal within the weekly budget"; day capacity is enforced when placing (plan_goal), not in the proposal |
+| AC-31, AC-32 | #20 | src/time.test.ts "goal time and work hours"; settings observed |
 | AC-56 | #18 | DESIGN.md "The Reward Board Rule" |

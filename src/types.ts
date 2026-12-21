@@ -55,6 +55,8 @@ export interface Block {
   target?: string
   /** Goals only: the cover's vertical crop, 0–100. */
   pos?: number
+  /** Goals only: minutes a week set aside for it. */
+  budget?: number
   /** Rewards and goals: one line on why it matters. Plain text, never HTML. */
   detail?: string
   /** Prep to-dos: the meeting (its eventId) this one prepares for, so it is never added twice. */
@@ -240,6 +242,12 @@ export interface Settings {
   coverCredit?: CoverCredit
   /** Hours of work a weekday holds, for the capacity readout; absent → 8. */
   dayHours?: number
+  /** Hours the weekend holds for planning; absent → the weekday hours. */
+  weekendHours?: number
+  /** Goal time per day as HH:MM; '' means none that day; absent → the default (src/schedule.ts). */
+  goalTimes?: Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'weekend', string>>
+  /** Working hours on weekdays, HH:MM; no goal nudges inside them. */
+  workHours?: { start: string; end: string }
   /** The one goals page from before pages carried `goals` themselves; still counts as a goals page. */
   goalsPageId?: string
   /** How a linked item shows its goal; absent → tag. */

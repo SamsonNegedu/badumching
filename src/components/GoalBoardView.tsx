@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 import { useStore, newBlock, type Loc } from '../store'
-import { cssUrl, goalBoard, parentOf, STARTERS } from '../board'
+import { cssUrl, daysBetween, goalBoard, goalForecast, parentOf, STARTERS } from '../board'
+import { formatMinutes } from '../capacity'
 import { goalById, goalHue, weekLinks } from '../goals'
 import { plainText } from '../text'
 import { toISODate } from '../week'
@@ -19,6 +20,7 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
   const today = toISODate(new Date())
   const board = goal ? goalBoard(data, goalId, today) : undefined
   const tint = useTint(board?.cover)
+  const forecast = goal ? goalForecast(data, goalId, today) : undefined
 
   if (!goal || !board) {
     return (
@@ -90,6 +92,33 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
           ) : (
             <span>No date yet</span>
           )}
+          {forecast && forecast.steps > 0 && (
+            <span className={'gb-forecast' + (forecast.onTrack === false ? ' behind' : '')}>
+              {forecast.onTrack === undefined
+                ? `${formatMinutes(forecast.remaining) || 'No time'} estimated`
+                : forecast.onTrack
+                  ? 'On track'
+                  : `About ${Math.max(1, Math.round(daysBetween(forecast.finish!, board.target!) / -7))} weeks past target`}
+              {forecast.unestimated ? ` · ${forecast.unestimated} without time` : ''}
+              {forecast.onTrack === false && forecast.neededPerWeek ? ` · needs ${formatMinutes(forecast.neededPerWeek)}/week` : ''}
+            </span>
+          )}
+          <label className="gb-date">
+            Hours a week
+            <input
+              key={goal.block.budget ?? 0}
+              id="gb-budget"
+              type="number"
+              min={0}
+              max={80}
+              step={0.5}
+              defaultValue={goal.block.budget ? goal.block.budget / 60 : ''}
+              onBlur={(e) => {
+                const h = Number(e.target.value)
+                setGoal({ budget: h > 0 ? Math.round(Math.min(h, 80) * 60) : undefined })
+              }}
+            />
+          </label>
           <label className="gb-date">
             Target
             <input id="gb-target" type="date" value={board.target ?? ''} onChange={(e) => setGoal({ target: e.target.value || undefined })} />

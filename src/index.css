@@ -6860,3 +6860,8 @@ kbd.key {
 [data-look='modern'] .gb-back, [data-look='modern'] .gb-label { text-transform: none; letter-spacing: 0; }
 .gb-head > div:first-child { flex: 1 1 320px; }
 @media (max-width: 760px) { .gb-count { justify-items: start; } }
+.cap-input.time { width: 108px; flex: none; }
+.settings-note { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+.gb-forecast { font-size: 13px; color: var(--muted); }
+.gb-forecast.behind { color: var(--text); font-weight: 600; }
+.gb-date input[type='number'] { width: 72px; }

@@ -15,6 +15,7 @@ export function WeekGrid({ week, live }: { week: Week; live: boolean }) {
   const weekendMonth = sat.getMonth() === sun.getMonth() ? month(sat) : `${month(sat)}–${month(sun)}`
   const weekendIsToday = live && (toISODate(sat) === todayISO || toISODate(sun) === todayISO)
   const dayHours = useStore((s) => s.data.settings.dayHours) ?? DEFAULT_DAY_HOURS
+  const weekendHours = useStore((s) => s.data.settings.weekendHours) ?? dayHours
 
   return (
     <div className="week-grid">
@@ -39,7 +40,7 @@ export function WeekGrid({ week, live }: { week: Week; live: boolean }) {
         date={{ month: weekendMonth, day: `${sat.getDate()}–${sun.getDate()}` }}
         blocks={week.days.weekend}
         loc={live ? { kind: 'day', day: 'weekend' } : undefined}
-        capacity={null}
+        capacity={weekendHours * 60}
       />
       <TodoSection
         className="notes"

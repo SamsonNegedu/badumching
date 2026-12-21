@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } fr
 import { createPortal } from 'react-dom'
 import type { Folder, List, Look, PageKind, Theme } from '../types'
 import { GOAL_MARKERS, goalMarkerOf } from '../types'
+import { goalTimeOn, type PlanDay } from '../schedule'
 import { sidebarOrder, useStore, type Loc, type View } from '../store'
 import { formatWeekShort } from '../week'
 import { useTodoDrop } from './TodoSection'
@@ -591,6 +592,15 @@ function NewPage() {
   )
 }
 
+const PLAN_DAYS: [PlanDay, string][] = [
+  ['mon', 'Monday'],
+  ['tue', 'Tuesday'],
+  ['wed', 'Wednesday'],
+  ['thu', 'Thursday'],
+  ['fri', 'Friday'],
+  ['weekend', 'Weekend'],
+]
+
 export function Sidebar() {
   const lists = useStore((s) => s.data.lists)
   const folders = useStore((s) => s.data.folders)
@@ -606,6 +616,9 @@ export function Sidebar() {
   const openView = useStore((s) => s.setView)
   const currentView = useStore((s) => s.view)
   const setDayHours = useStore((s) => s.setDayHours)
+  const setSchedule = useStore((s) => s.setSchedule)
+  // Work hours count only as a full, ordered pair; clearing either clears them.
+  const setWork = (start: string, end: string) => setSchedule({ workHours: start && end && start < end ? { start, end } : undefined })
   const setDoneToTop = useStore((s) => s.setDoneToTop)
   const setHideMeetingTimes = useStore((s) => s.setHideMeetingTimes)
   const panelRequest = useStore((s) => s.panelRequest)
@@ -903,6 +916,55 @@ export function Sidebar() {
                 }}
               />
             </label>
+            <label className="cap-row">
+              <span>Hours for goals and life on the weekend</span>
+              <input
+                className="cap-input"
+                type="number"
+                min={0}
+                max={16}
+                step={0.5}
+                value={settings.weekendHours ?? settings.dayHours ?? DEFAULT_DAY_HOURS}
+                onChange={(e) => {
+                  if (e.target.value === '') return setSchedule({ weekendHours: undefined })
+                  const n = Number(e.target.value)
+                  if (n >= 0 && n <= 16) setSchedule({ weekendHours: n })
+                }}
+              />
+            </label>
+          </div>
+          <div className="settings-group">
+            <div className="panel-title">Goal time</div>
+            <label className="cap-row">
+              <span>Work starts</span>
+              <input
+                className="cap-input time"
+                type="time"
+                value={settings.workHours?.start ?? ''}
+                onChange={(e) => setWork(e.target.value, settings.workHours?.end ?? '')}
+              />
+            </label>
+            <label className="cap-row">
+              <span>Work ends</span>
+              <input
+                className="cap-input time"
+                type="time"
+                value={settings.workHours?.end ?? ''}
+                onChange={(e) => setWork(settings.workHours?.start ?? '', e.target.value)}
+              />
+            </label>
+            {PLAN_DAYS.map(([key, label]) => (
+              <label key={key} className="cap-row">
+                <span>{label}</span>
+                <input
+                  className="cap-input time"
+                  type="time"
+                  value={goalTimeOn(settings, key) ?? ''}
+                  onChange={(e) => setSchedule({ goalTimes: { ...settings.goalTimes, [key]: e.target.value } })}
+                />
+              </label>
+            ))}
+            <p className="settings-note">Clear a day's time for no goal time that day. Nothing about goals interrupts work hours.</p>
           </div>
           <div className="settings-group">
             <div className="panel-title">Checked off</div>

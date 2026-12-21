@@ -19,6 +19,9 @@ In browsers with WebMCP, the page registers these tools on document.modelContext
   add_phase, edit_phase, move_phase, remove_phase, set_item_phase (put a step in a phase),
   draft_curriculum (context to propose phases and steps), apply_curriculum (write the agreed curriculum;
   refused until confirmed), propose_week_steps (this week's share of steps toward the target, not placed);
+- Time: forecast_goal (time left, projected finish at the weekly budget, on track or not), set_goal_budget,
+  set_day_capacity (weekday and weekend hours), set_goal_time (goal time per day, work hours);
+  plan_goal refuses to overfill a day unless allow_overfill is true;
 - Triage: get_stale (open to-dos carried over week after week, longest first, with room today; walk through them
   with move_item, complete_item and delete_item)
   add_items takes a goal for each item too. Goals are Goal blocks on any page marked "Use for goals"; more than one page can be,
