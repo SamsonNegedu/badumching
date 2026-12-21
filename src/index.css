@@ -7165,11 +7165,18 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
 .today-for { margin-left: auto; font-size: 12.5px; color: var(--muted); }
 
 /* Large goals: a timeline over a folding path beside the open phase. */
-.gb2-timeline { display: flex; gap: 4px; margin: 0 0 16px; }
-.gb2-tl-seg { flex: 1; height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; position: relative; }
-.gb2-tl-seg span { display: block; height: 100%; background: color-mix(in srgb, var(--goal) 55%, transparent); }
-.gb2-tl-seg.done span { background: var(--goal); }
-.gb2-tl-seg.here { outline: 2px solid var(--goal); outline-offset: 2px; }
+.gb2-timeline-wrap { margin: 0 0 16px; }
+.gb2-timeline { list-style: none; margin: 0; padding: 0; display: flex; gap: 3px; }
+.gb2-timeline li { flex: 1; min-width: 0; }
+.gb2-tl-seg { all: unset; box-sizing: border-box; cursor: pointer; display: block; width: 100%; padding: 6px 0; }
+.gb2-tl-seg > span { display: block; height: 8px; border-radius: 4px; background: var(--border) linear-gradient(var(--goal), var(--goal)) no-repeat; background-size: var(--fill, 0%) 100%; }
+.gb2-tl-seg:hover > span { background-color: var(--border-strong); }
+.gb2-tl-seg.here > span { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--goal); }
+.gb2-tl-seg.open:not(.here) > span { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--muted); }
+.gb2-tl-seg:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.gb2-tl-caption { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.gb2-tl-caption b { color: var(--text); font-weight: 600; }
+.gb2-tl-next { color: var(--faint); }
 .gb2-rail-layout { display: grid; grid-template-columns: minmax(200px, 240px) 1fr; gap: 16px; align-items: start; }
 .gb2-rail { position: sticky; top: 16px; max-height: min(520px, calc(100vh - 32px)); overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 8px; }
 .gb2-rail ol { list-style: none; margin: 0; padding: 0; }

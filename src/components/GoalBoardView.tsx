@@ -233,7 +233,7 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
               <>
                 {large ? (
                   <>
-                    <Timeline board={board} />
+                    <Timeline board={board} shown={shown.id} onPick={setOpen} />
                     <div className="gb2-rail-layout">
                       <PathRail board={board} shown={shown.id} onPick={setOpen} />
                       <PhasePanel
@@ -556,18 +556,54 @@ function PathCards({ board, shown, onPick }: { board: Board; shown: string; onPi
   )
 }
 
-/** The whole span at a glance: one segment per top-level phase, filled by progress, with a mark where you are. */
-function Timeline({ board }: { board: Board }) {
+/** The whole span at a glance: a clickable segment per top-level phase, and a caption saying where you are and what's left. */
+function Timeline({ board, shown, onPick }: { board: Board; shown: string; onPick: (id: string) => void }) {
   const tops = board.phases.filter((p) => !p.parent)
   const here = board.phases.find((p) => p.id === board.current)
   const hereTop = here?.parent ?? here?.id
+  const shownTop = board.phases.find((p) => p.id === shown)?.parent ?? shown
+  const at = tops.findIndex((p) => p.id === hereTop)
+  const done = tops.filter((p) => p.complete).length
+  const next = at >= 0 ? tops[at + 1] : undefined
+  const hours = Math.round(board.phases.filter((p) => !p.subs.length).reduce((n, p) => n + p.minutesLeft, 0) / 60)
+  const group = here?.parent ? tops[at] : undefined
   return (
-    <div className="gb2-timeline" role="img" aria-label={`${tops.filter((p) => p.complete).length} of ${tops.length} stages done${here ? `; now on ${here.name}` : ''}`}>
-      {tops.map((p) => (
-        <span key={p.id} className={'gb2-tl-seg' + (p.complete ? ' done' : '') + (p.id === hereTop ? ' here' : '')} title={p.name}>
-          <span style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} />
+    <div className="gb2-timeline-wrap">
+      <ol className="gb2-timeline" aria-label="Stages">
+        {tops.map((p, i) => (
+          <li key={p.id}>
+            <button
+              className={'gb2-tl-seg' + (p.complete ? ' done' : '') + (p.id === hereTop ? ' here' : '') + (p.id === shownTop ? ' open' : '')}
+              title={`${i + 1}. ${p.name}${p.complete ? ' · done' : p.total ? ` · ${p.done}/${p.total}` : ''}`}
+              aria-label={`${i + 1}. ${p.name}`}
+              aria-current={p.id === shownTop ? 'step' : undefined}
+              onClick={() => onPick(p.id)}
+            >
+              <span style={{ '--fill': `${p.complete ? 100 : p.total ? (p.done / p.total) * 100 : 0}%` } as CSSProperties} />
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="gb2-tl-caption">
+        {here ? (
+          <span>
+            <b>
+              Stage {at + 1} of {tops.length}
+            </b>
+            {' · '}
+            {group ? `${group.name} › ${here.name}` : here.name}
+            {next && <span className="gb2-tl-next"> · then {next.name}</span>}
+          </span>
+        ) : (
+          <b>All {tops.length} stages done</b>
+        )}
+        <span className="gb2-tl-left">
+          {done} done
+          {tops.length - done > 0 && ` · ${tops.length - done} to go`}
+          {hours > 0 && ` · ~${hours}h estimated`}
+          {board.target && ` · due ${fmtDate(board.target)}`}
         </span>
-      ))}
+      </p>
     </div>
   )
 }
