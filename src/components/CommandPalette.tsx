@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useStore } from '../store'
+import { dayKeyOf } from '../daily'
+import { toISODate } from '../week'
 import { buildIndex, search, type Entry, type EntryIcon } from '../search'
 import { isEnter } from '../keys'
 import { Modal } from './Modal'
@@ -178,6 +180,15 @@ export function CommandPalette() {
     if (e.command !== 'review') setReviewOpen(false)
     if (e.kind === 'command') {
       if (e.command === 'week') setView({ name: 'week' })
+      else if (e.command === 'today') setView({ name: 'today' })
+      else if (e.command === 'goals') setView({ name: 'goals' })
+      else if (e.command === 'add-today') {
+        const t = query.trim().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        // With next week already up, today is not on the board: it waits in Notes.
+        const early = toISODate(new Date()) < data.week.start
+        useStore.getState().addBlock({ kind: 'day', day: early ? 'notes' : dayKeyOf(new Date()) }, t, 'todo')
+        useStore.getState().notify(early ? 'Added to Notes.' : 'Added to today.')
+      }
       else if (e.command === 'review') setReviewOpen(true)
       else if (e.command?.startsWith('theme:')) setTheme(e.command.slice(6) as 'light' | 'dark' | 'system')
       else if (e.command === 'create-page') addList(query.trim(), 'doc')

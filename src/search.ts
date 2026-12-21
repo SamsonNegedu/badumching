@@ -112,7 +112,27 @@ export function buildIndex(data: AppData): Entry[] {
     })
 
   // Commands and places first: they are what an empty query shows.
+  out.push({ id: 'cmd:today', kind: 'command', command: 'today', title: 'Go to today', where: '', section: 'Commands', weight: 96, icon: 'cmd' })
   out.push({ id: 'cmd:week', kind: 'command', command: 'week', title: 'Go to this week', where: '', section: 'Commands', weight: 95, icon: 'cmd' })
+  out.push({ id: 'cmd:goals', kind: 'command', command: 'goals', title: 'Go to goals', where: '', section: 'Commands', weight: 94, icon: 'cmd' })
+  for (const l of data.lists) {
+    if (!l.goals) continue
+    for (const g of l.items) {
+      if (g.type !== 'goal') continue
+      const phases = (g.children ?? []).filter((c) => c.type === 'phase').map((c) => plainText(c.text))
+      out.push({
+        id: `goal:${g.id}`,
+        kind: 'page',
+        title: plainText(g.text) || 'Untitled goal',
+        where: g.achieved ? 'Reached' : g.paused ? 'Paused' : 'Goal',
+        section: 'Goals',
+        extra: phases.join(' '),
+        weight: g.achieved ? 60 : 92,
+        icon: 'board',
+        view: { name: 'goal', goalId: g.id },
+      })
+    }
+  }
   if (data.archive.length) {
     out.push({ id: 'cmd:review', kind: 'command', command: 'review', title: 'Review last week', where: '', section: 'Commands', weight: 94, icon: 'cmd' })
   }
@@ -242,6 +262,16 @@ export function search(entries: Entry[], query: string, pageNames: string[]): Gr
       .sort((a, b) => b.score - a.score || b.e.weight - a.e.weight)
       .slice(0, MAX_RESULTS)
       .map((h) => h.e)
+    hits.push({
+      id: 'cmd:add-today',
+      kind: 'command',
+      command: 'add-today',
+      title: `Add to today: “${query.trim()}”`,
+      where: 'New to-do',
+      section: 'Commands',
+      weight: 0,
+      icon: 'cmd',
+    })
     if (!pageNames.some((n) => n.toLowerCase() === q)) {
       hits.push({
         id: 'cmd:create',
