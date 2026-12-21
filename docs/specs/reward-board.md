@@ -44,7 +44,7 @@
 ## 5. Daily use
 - AC-30: Nudge: installable PWA + push at the person's own goal time, not a fixed morning.
 - AC-31: Goal time = when goal work actually happens: per day, e.g. weekdays 18:30 after work, weekends 10:00; none on chosen days.
-- AC-32: Work hours set once; no goal pushes inside them.
+- AC-32: ~~Work hours set once; no goal pushes inside them.~~ Dropped 2026-12-21: goal times are chosen outside work already, and timed work items should remind during work.
 - AC-33: Push ~15 min before goal time: "<step> (25m). 94 days to <reward>." Skipped if today's goal step is already done or the day has none.
 - AC-34: Steps placed on a day can carry a time; then the nudge follows that step's time instead.
 - AC-35: One push a day max per person, not per goal; snooze 1h from the notification.
@@ -54,7 +54,7 @@
 - AC-39: Minimum version: optional `min` text on a step ("5 flashcards"); ticking it counts as done, marked as min.
 - AC-40: Today view (phone default): today's items only, each with its reward line, one-tap tick, goal strip on top.
 - AC-41: End-of-day check-in: extend existing `close_day` with a 10-second "how did today go?" (great / ok / rough) and show "today moved you X% toward <reward>".
-- AC-42: When: appears in the app after goal time (or after work hours on days without one), at the end of Today; never during work hours.
+- AC-42: When: appears in the app after goal time (or from 18:00 on days without one), at the end of Today.
 - AC-43: No extra push: it rides the same once-a-day limit. If the day's nudge was skipped (step already done), the check-in may take that slot ~1h after goal time.
 - AC-44: Missed check-ins carry no guilt: next open offers yesterday's in one tap, then drops it.
 - AC-45: Rough day: offer to move the open step to the next day with room, or its min version.
@@ -116,7 +116,7 @@
 - AC-91: Curriculum: "B1 by June" -> `draft_curriculum`, shown, then `apply_curriculum` on yes.
 - AC-92: Weekly review: summarises moods, progress per goal, starving goals, suggests next week's budgets.
 - AC-93: Limits: acts only while the app is open; scheduled pushes come from the server, never the agent.
-- AC-94: Agent never sends pushes, changes work hours or deletes goals without an explicit ask.
+- AC-94: Agent never sends pushes, changes goal times or deletes goals without an explicit ask.
 
 ## 11. Journaling
 - AC-95: Builds on existing journal pages (PageKind `journal`) and `add_journal_entry` (src/webmcp.ts:2137).
@@ -155,7 +155,7 @@
 | AC-51 | #18 | src/components/useTint.ts; amended to one sampled tint |
 | AC-69..AC-74, AC-78 | #20 | src/time.test.ts; src/webmcp.test.ts "time and capacity tools"; board forecast observed |
 | AC-75 | #20 (budget part) | src/time.test.ts "keeps the week proposal within the weekly budget"; day capacity is enforced when placing (plan_goal), not in the proposal |
-| AC-31, AC-32 | #20 | src/time.test.ts "goal time and work hours"; settings observed |
+| AC-31 (AC-32 dropped) | #20 | src/time.test.ts "goal time"; settings observed |
 | AC-33, AC-36, AC-37 (chip), AC-42, AC-43, AC-44, AC-97 | #21 | src/daily.test.ts; webmcp.test.ts "daily tools"; Today screen, smallest-version tick and check-in observed |
 | AC-38, AC-98, AC-40, AC-41 | #25 | board habits + notes and Today reward line observed; webmcp.test.ts "close_day check-in" |
 | AC-46, AC-99 | #22 | review mood pattern and notes |

@@ -1,6 +1,6 @@
 import type { AppData, Block, Checkin, DayKey, Settings } from './types'
 import { DAY_KEYS } from './types'
-import { goalTimeOn, inWorkHours } from './schedule'
+import { goalTimeOn } from './schedule'
 import { goalById } from './goals'
 import { plainText } from './text'
 import { dayDate, parseISODate, toISODate } from './week'
@@ -20,12 +20,10 @@ export function dayKeyOf(date: Date): Exclude<DayKey, 'notes'> {
 export const clockOf = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 
 /**
- * The check-in shows after the day's goal time, or after work ends on a day with none; never
- * inside work hours, and on a day with neither, from 18:00.
+ * The check-in shows after the day's goal time, or from 18:00 on a day with none.
  */
 export function checkinDue(settings: Settings, day: Exclude<DayKey, 'notes'>, now: string): boolean {
-  if (inWorkHours(settings, day, now)) return false
-  const from = goalTimeOn(settings, day) ?? (day !== 'weekend' ? settings.workHours?.end : undefined) ?? '18:00'
+  const from = goalTimeOn(settings, day) ?? '18:00'
   return now >= from
 }
 

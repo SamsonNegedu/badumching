@@ -270,6 +270,7 @@ export interface Settings {
   /** Notifications for timed items, goal time and check-in while the app is open. */
   reminders?: boolean
   /** Working hours on weekdays, HH:MM; no goal nudges inside them. */
+  /** Legacy: work hours, no longer read. */
   workHours?: { start: string; end: string }
   /** The one goals page from before pages carried `goals` themselves; still counts as a goals page. */
   goalsPageId?: string

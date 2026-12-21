@@ -1,7 +1,7 @@
 import type { DayKey, Settings } from './types'
 
 /**
- * When goal work happens and when work does. Goal time is set per day (weekdays one by one, the
+ * When goal work happens. Goal time is set per day (weekdays one by one, the
  * weekend as one); an empty string means no goal time that day. Unset days fall back to defaults.
  */
 
@@ -14,11 +14,4 @@ export function goalTimeOn(settings: Settings, day: PlanDay): string | undefined
   const set = settings.goalTimes?.[day]
   if (set === '') return undefined
   return set ?? (day === 'weekend' ? DEFAULT_GOAL_TIME.weekend : DEFAULT_GOAL_TIME.weekday)
-}
-
-/** Whether HH:MM on a day falls inside work hours; the weekend is never work. */
-export function inWorkHours(settings: Settings, day: PlanDay, time: string): boolean {
-  const w = settings.workHours
-  if (!w?.start || !w.end || day === 'weekend') return false
-  return time >= w.start && time < w.end
 }

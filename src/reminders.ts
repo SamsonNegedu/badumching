@@ -1,13 +1,13 @@
 import type { AppData } from './types'
 import { activeGoal } from './board'
 import { checkinDue, checkinOn, clockOf, dayKeyOf } from './daily'
-import { goalTimeOn, inWorkHours } from './schedule'
+import { goalTimeOn } from './schedule'
 import { plainText } from './text'
 import { toISODate } from './week'
 
 /**
  * Reminders while the app is open (a tab or installed to the home screen): today's timed to-dos and
- * meetings at their time, any hour; the goal time and the check-in once a day, never in work hours.
+ * meetings at their time; the goal time and the check-in once a day each.
  * Reminders with the app closed need push from a server (ticket #10).
  */
 
@@ -31,7 +31,6 @@ export function dueReminders(data: AppData, now: Date): Reminder[] {
       out.push({ key: `item:${date}:${b.id}:${b.at}`, title: plainText(b.text) || 'Planned item', body: `Planned for ${b.at}` })
     }
   }
-  if (inWorkHours(data.settings, day, time)) return out
   const at = goalTimeOn(data.settings, day)
   const goal = activeGoal(data, date)
   // Within the hour after goal time, so opening the app late in the evening doesn't nag about it.

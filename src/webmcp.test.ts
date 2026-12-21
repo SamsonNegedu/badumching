@@ -394,9 +394,9 @@ describe('time and capacity tools', () => {
     expect(data().week.days.mon.map((b) => b.text)).toEqual(['Busy', 'Drills'])
   })
   // AC-31, AC-32
-  it('sets goal times and work hours, and warns on a clash', async () => {
-    expect(await call('set_goal_time', { days: 'weekdays', time: '18:30', work_start: '09:00', work_end: '17:30' })).toMatch(/Set goal time on weekdays: 18:30; work 09:00–17:30\.$/)
-    expect(await call('set_goal_time', { days: 'friday', time: '12:00' })).toMatch(/inside work hours on fri/)
+  it('sets goal times', async () => {
+    expect(await call('set_goal_time', { days: 'weekdays', time: '18:30' })).toMatch(/Set goal time on weekdays: 18:30\.$/)
+    await call('set_goal_time', { days: 'friday', time: '12:00' })
     await call('set_goal_time', { days: 'weekend', time: 'none' })
     expect(data().settings.goalTimes).toMatchObject({ mon: '18:30', fri: '12:00', weekend: '' })
   })

@@ -89,7 +89,7 @@ export const ASSISTANT_FLOWS = [
   'When they say they fell behind: read forecast_goal and the days of the week with get_items, then propose a spread across days with room (plan_goal refuses an overfull day); place it only on a yes.',
   'When they name a goal with a date ("B1 by June"): set_goal_target, then draft_curriculum, read the phases back, and apply_curriculum with confirmed: true only on a yes.',
   'Weekly review: read get_review and summarise moods, progress per goal, goals that got nothing, and the suggested budgets; set budgets only on a yes.',
-  'Never change work hours, delete a goal, or turn on reminders unless they ask for exactly that. You act only while the app is open; scheduled reminders come from the server, not you.',
+  'Never change goal times, delete a goal, or turn on reminders unless they ask for exactly that. You act only while the app is open; scheduled reminders come from the server, not you.',
 ]
 
 /** What the model needs to know that the tool descriptions do not say: the date, and how to behave. */

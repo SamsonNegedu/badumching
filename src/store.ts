@@ -542,8 +542,8 @@ interface Store {
   setCheckin(date: string, checkin: Checkin): void
   /** Run several changes as one undo step. */
   group<T>(fn: () => T): T
-  /** Weekend hours, goal times and work hours. */
-  setSchedule(patch: Partial<Pick<AppData['settings'], 'weekendHours' | 'goalTimes' | 'workHours' | 'reminders'>>): void
+  /** Weekend hours, goal times and reminders. */
+  setSchedule(patch: Partial<Pick<AppData['settings'], 'weekendHours' | 'goalTimes' | 'reminders'>>): void
   /** Settings › Checked off: whether a to-do rises to the top of its list when checked. */
   setDoneToTop(on: boolean): void
   /** Settings › Meeting times: whether imported meetings show their time ahead of the title. */

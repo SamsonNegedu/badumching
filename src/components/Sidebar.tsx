@@ -653,13 +653,6 @@ export function Sidebar() {
   const currentView = useStore((s) => s.view)
   const setDayHours = useStore((s) => s.setDayHours)
   const setSchedule = useStore((s) => s.setSchedule)
-  // Typed times stay in the field while half-entered; work hours save once both are a valid pair, and clear only when both are empty.
-  const [work, setWorkDraft] = useState(() => ({ start: settings.workHours?.start ?? '', end: settings.workHours?.end ?? '' }))
-  const setWork = (start: string, end: string) => {
-    setWorkDraft({ start, end })
-    if (start && end && start < end) setSchedule({ workHours: { start, end } })
-    else if (!start && !end) setSchedule({ workHours: undefined })
-  }
   const setDoneToTop = useStore((s) => s.setDoneToTop)
   const setHideMeetingTimes = useStore((s) => s.setHideMeetingTimes)
   const panelRequest = useStore((s) => s.panelRequest)
@@ -984,31 +977,13 @@ export function Sidebar() {
           </div>
           <div className="settings-group">
             <div className="panel-title">Goal time</div>
-            <label className="cap-row">
-              <span>Work starts</span>
-              <input
-                className="cap-input time"
-                type="time"
-                value={work.start}
-                onChange={(e) => setWork(e.target.value, work.end)}
-              />
-            </label>
-            <label className="cap-row">
-              <span>Work ends</span>
-              <input
-                className="cap-input time"
-                type="time"
-                value={work.end}
-                onChange={(e) => setWork(work.start, e.target.value)}
-              />
-            </label>
             {PLAN_DAYS.map(([key, label]) => (
               <label key={key} className="cap-row">
                 <span>{label}</span>
                 <TimeInput value={goalTimeOn(settings, key) ?? ''} onCommit={(v) => setSchedule({ goalTimes: { ...settings.goalTimes, [key]: v } })} />
               </label>
             ))}
-            <p className="settings-note">Clear a day's time for no goal time that day. Nothing about goals interrupts work hours.</p>
+            <p className="settings-note">Clear a day's time for no goal time that day.</p>
             <div className="theme-seg" role="group" aria-label="Reminders">
               <button className={settings.reminders ? '' : 'active'} onClick={() => setSchedule({ reminders: false })}>
                 No reminders
@@ -1024,7 +999,7 @@ export function Sidebar() {
                 Remind me
               </button>
             </div>
-            {settings.reminders && <p className="settings-note">Timed to-dos and meetings remind you at their time, work hours included. Goal time and check-in never interrupt work. Only while the app is open.</p>}
+            {settings.reminders && <p className="settings-note">Timed to-dos and meetings at their time, plus goal time and the check-in. Only while the app is open.</p>}
           </div>
           <div className="settings-group">
             <div className="panel-title">Checked off</div>

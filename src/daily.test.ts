@@ -24,12 +24,12 @@ const base = (over: Partial<AppData> = {}): AppData => ({
 
 describe('check-in timing', () => {
   // AC-42
-  it('shows after goal time, after work on days without one, never in work hours', () => {
-    const s = settings({ workHours: { start: '09:00', end: '17:30' }, goalTimes: { mon: '18:30', tue: '' } })
+  it('shows after goal time, or from 18:00 on days without one', () => {
+    const s = settings({ goalTimes: { mon: '18:30', tue: '' } })
     expect(checkinDue(s, 'mon', '18:00')).toBe(false)
     expect(checkinDue(s, 'mon', '18:31')).toBe(true)
-    expect(checkinDue(s, 'tue', '17:45')).toBe(true)
-    expect(checkinDue(s, 'tue', '12:00')).toBe(false)
+    expect(checkinDue(s, 'tue', '17:45')).toBe(false)
+    expect(checkinDue(s, 'tue', '18:00')).toBe(true)
     expect(checkinDue(settings({ goalTimes: { weekend: '' } }), 'weekend', '18:05')).toBe(true)
   })
   it('knows the column for a date', () => {

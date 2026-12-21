@@ -40,7 +40,7 @@ import { openEntry as openEntryAt, journalLine } from './journal'
 import { activeGoal, budgetsOverRoom, goalBoard, goalForecast, weekSteps } from './board'
 import { goalWeeks, moodSummary, weekNotes } from './goalReview'
 import { checkinDue, checkinOn, clockOf, dateOfDay, dayKeyOf, dayShare, goalHabits, goalNotes } from './daily'
-import { goalTimeOn, inWorkHours, type PlanDay } from './schedule'
+import { type PlanDay } from './schedule'
 import { dayCapacity, nextDayWithRoom as nextDayWithRoomFor } from './capacity'
 import { describeBalance, goalBalance, goalById, goals as goalsOf, goalsPages, goalStats, readout, weekAlignment, weekLinks, type Goal } from './goals'
 
@@ -1825,17 +1825,15 @@ const RAW_SPECS: ToolSpec[] = [
   {
     name: 'set_goal_time',
     description:
-      'Set when goal work happens on each day (HH:MM, or "none" for no goal time that day) and the working hours on weekdays, inside which nothing about goals interrupts. Days: monday…friday, weekdays (all five), weekend. Change work hours only when the user asks to.',
+      'Set when goal work happens on each day (HH:MM, or "none" for no goal time that day). Days: monday…friday, weekdays (all five), weekend.',
     inputSchema: {
       type: 'object',
       properties: {
         days: { type: 'string', description: 'monday…friday, weekdays, or weekend.' },
         time: { type: 'string', description: 'HH:MM, or "none".' },
-        work_start: { type: 'string', description: 'HH:MM start of work on weekdays.' },
-        work_end: { type: 'string', description: 'HH:MM end of work on weekdays.' },
       },
     },
-    execute: ({ days, time, work_start, work_end }) => {
+    execute: ({ days, time }) => {
       const store = useStore.getState()
       const s = store.data.settings
       const hhmm = (v: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(v)
@@ -1852,19 +1850,8 @@ const RAW_SPECS: ToolSpec[] = [
         store.setSchedule({ goalTimes: next })
         out.push(`goal time on ${d}: ${t}`)
       }
-      const a = str(work_start).trim()
-      const b = str(work_end).trim()
-      if (a || b) {
-        if (!hhmm(a) || !hhmm(b) || a >= b) throw new ToolError('Give work_start and work_end as HH:MM, start before end.')
-        store.setSchedule({ workHours: { start: a, end: b } })
-        out.push(`work ${a}–${b}`)
-      }
-      if (!out.length) throw new ToolError('Give days and time, work_start and work_end, or both.')
-      const clash = (['mon', 'tue', 'wed', 'thu', 'fri'] as PlanDay[]).filter((k) => {
-        const gt = goalTimeOn(useStore.getState().data.settings, k)
-        return gt && inWorkHours(useStore.getState().data.settings, k, gt)
-      })
-      return `Set ${out.join('; ')}.${clash.length ? ` Note: the goal time falls inside work hours on ${clash.join(', ')}.` : ''}`
+      if (!out.length) throw new ToolError('Give days and time.')
+      return `Set ${out.join('; ')}.`
     },
   },
   {

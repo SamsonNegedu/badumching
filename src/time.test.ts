@@ -8,7 +8,7 @@ vi.mock('./text', () => {
 
 import { dayCapacity, nextDayWithRoom } from './capacity'
 import { goalForecast, weekSteps, budgetsOverRoom } from './board'
-import { goalTimeOn, inWorkHours } from './schedule'
+import { goalTimeOn } from './schedule'
 
 const todo = (id: string, extra: Partial<Block> = {}): Block => ({ id, type: 'todo', text: id, done: false, ...extra })
 const days = (over: Partial<Record<DayKey, Block[]>> = {}): Week['days'] => ({ mon: [], tue: [], wed: [], thu: [], fri: [], weekend: [], notes: [], ...over })
@@ -82,17 +82,14 @@ describe('budgets and spread', () => {
   })
 })
 
-describe('goal time and work hours', () => {
+describe('goal time', () => {
   // AC-31, AC-32
-  it('reads the goal time for a day and knows work hours', () => {
-    const s = settings({ goalTimes: { mon: '18:30', weekend: '10:00', fri: '' }, workHours: { start: '09:00', end: '17:30' } })
+  it('reads the goal time for a day', () => {
+    const s = settings({ goalTimes: { mon: '18:30', weekend: '10:00', fri: '' } })
     expect(goalTimeOn(s, 'mon')).toBe('18:30')
     expect(goalTimeOn(s, 'fri')).toBeUndefined()
     expect(goalTimeOn(s, 'tue')).toBe('18:30')
     expect(goalTimeOn(s, 'weekend')).toBe('10:00')
-    expect(inWorkHours(s, 'mon', '10:15')).toBe(true)
-    expect(inWorkHours(s, 'mon', '18:30')).toBe(false)
-    expect(inWorkHours(s, 'weekend', '10:15')).toBe(false)
   })
 })
 
@@ -100,9 +97,6 @@ describe('review fixes', () => {
   it('never proposes an empty week because the first step is over budget', () => {
     const d = data({ budget: 60, target: '2026-12-23' })
     expect(weekSteps(d, 'b1', '2026-12-21', '2026-12-27').map((s) => s.id)).toEqual(['a'])
-  })
-  it('ignores half-set work hours', () => {
-    expect(inWorkHours(settings({ workHours: { start: '', end: '17:30' } }), 'mon', '08:00')).toBe(false)
   })
   it('lets the weekend hold nothing', () => {
     expect(dayCapacity(settings({ weekendHours: 0 }), 'weekend')).toBe(0)
