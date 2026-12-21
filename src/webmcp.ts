@@ -37,6 +37,7 @@ import { plainText } from './text'
 import { DEFAULT_DAY_HOURS, blockMinutes, dayLoad, formatLoad, formatMinutes, parseMinutes, totalMinutes } from './capacity'
 import { openEntry as openEntryAt, journalLine } from './journal'
 import { activeGoal, budgetsOverRoom, goalBoard, goalForecast, weekSteps } from './board'
+import { goalWeeks, moodSummary, weekNotes } from './goalReview'
 import { checkinDue, clockOf, dayKeyOf, dayShare, goalHabits, goalNotes } from './daily'
 import { goalTimeOn, inWorkHours, type PlanDay } from './schedule'
 import { dayCapacity, nextDayWithRoom as nextDayWithRoomFor } from './capacity'
@@ -3346,7 +3347,16 @@ const RAW_SPECS: ToolSpec[] = [
       if (goalList.length) {
         const at = archive.findIndex((x) => x.id === w.id)
         lines.push('Goals: ' + describeBalance(goalBalance(goalList, w, archive.slice(at + 1)), 'that week'))
+        for (const r of goalWeeks(useStore.getState().data, w, todayISO())) {
+          lines.push(`- ${r.name}: ${r.done} done, ${r.missed} missed${r.minutes ? `, ${formatMinutes(r.minutes)}` : ''}${isLast && r.suggest ? `; suggest ${formatMinutes(r.suggest)} a week (set_goal_budget)` : ''}`)
+        }
+        const over = isLast ? budgetsOverRoom(useStore.getState().data) : undefined
+        if (over) lines.push(`Goal budgets add up to ${formatMinutes(over.budgets)}, more than the ${formatMinutes(over.room)} free this week.`)
       }
+      const moods = moodSummary(w)
+      if (moods) lines.push(`Check-ins: ${moods}.`)
+      const wn = weekNotes(useStore.getState().data, w)
+      if (wn.length) lines.push(`Journal that week: ${wn.map((n) => `${n.date} "${n.text}"`).join('; ')}`)
       const done = s.doneByDay.flatMap((g) => g.blocks.map((b) => `${plain(b.text)} (${DAY_SHORT[g.key]})`))
       if (done.length) lines.push(`Done: ${done.slice(0, 8).join('; ')}${done.length > 8 ? `; +${done.length - 8} more` : ''}`)
       if (isLast) {

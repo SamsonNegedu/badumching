@@ -5,6 +5,11 @@ import { carryCount, formatWeekRange, formatWeekTitle, reviewStats, weekNumber }
 import { describeBalance, goalBalance, goals } from '../goals'
 import { celebrateWeek } from '../celebration'
 import { snoozeReview } from '../review'
+import { goalWeeks, moodSummary, weekNotes } from '../goalReview'
+import { budgetsOverRoom, parentOf } from '../board'
+import { goalById } from '../goals'
+import { formatMinutes } from '../capacity'
+import { toISODate } from '../week'
 
 const DAY_LABEL: Record<DayKey, string> = {
   mon: 'Monday',
@@ -341,6 +346,7 @@ export function ReviewView() {
         </div>
       </section>
       {goalText && <p className="review-goals">{goalText}</p>}
+      <GoalWeekPanel />
 
       <div className="review-cols">
         <section className="day-card review-card" aria-label="To triage">
@@ -409,5 +415,64 @@ export function ReviewView() {
       </div>
     </div>
     </Sheet>
+  )
+}
+
+/** Per goal: done and missed steps, a suggested budget to accept; moods and the week's notes; budgets past free time. */
+function GoalWeekPanel() {
+  const data = useStore((s) => s.data)
+  const updateBlock = useStore((s) => s.updateBlock)
+  const week = data.archive[0]
+  const today = toISODate(new Date())
+  const rows = useMemo(() => (week ? goalWeeks(data, week, today) : []), [data, week, today])
+  if (!week) return null
+  const moods = moodSummary(week)
+  const notes = weekNotes(data, week)
+  const over = budgetsOverRoom(data)
+  if (!rows.length && !moods && !notes.length) return null
+  return (
+    <section className="review-goalweek" aria-label="Goals and moods">
+      {rows.length > 0 && (
+        <ul className="rg-list">
+          {rows.map((r) => {
+            const g = goalById(data, r.id)
+            const current = g?.block.budget
+            return (
+              <li key={r.id} className="rg-row">
+                <b>{r.name}</b>
+                <span className="rg-meta">
+                  {r.done} done{r.missed ? ` · ${r.missed} missed` : ''}
+                  {r.minutes ? ` · ${formatMinutes(r.minutes)}` : ''}
+                </span>
+                {r.suggest && r.suggest !== current && g && (
+                  <button
+                    className="ghost-btn small"
+                    aria-label={`Set ${r.name} to ${formatMinutes(r.suggest)} a week`}
+                    onClick={() => updateBlock({ kind: 'list', listId: g.pageId }, g.id, { budget: r.suggest }, parentOf(data.lists.find((l) => l.id === g.pageId)?.items ?? [], g.id))}
+                  >
+                    Set {formatMinutes(r.suggest)} a week
+                  </button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {over && (
+        <p className="rg-warn">
+          Goal budgets add up to {formatMinutes(over.budgets)}, more than the {formatMinutes(over.room)} free this week. Lower one, or expect some to slip.
+        </p>
+      )}
+      {(moods || notes.length > 0) && (
+        <div className="rg-moods">
+          {moods && <p>Check-ins: {moods}.</p>}
+          {notes.map((n, i) => (
+            <p key={i} className="rg-note">
+              <span>{n.date.slice(5)}</span> {n.text}
+            </p>
+          ))}
+        </div>
+      )}
+    </section>
   )
 }
