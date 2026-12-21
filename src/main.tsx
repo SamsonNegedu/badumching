@@ -5,7 +5,7 @@ import App from './App'
 import { storage } from './storage'
 import { migrate, rolloverIfNeeded } from './week'
 import { defaultData, useStore } from './store'
-import { pathToView, startRouting } from './route'
+import { pathToView, startRouting, viewToPath } from './route'
 import { startSync } from './sync'
 
 declare global {
@@ -70,6 +70,7 @@ async function boot() {
   const view = pathToView(location.pathname, data)
   useStore.setState({ data, ...(view ? { view } : {}) })
   if (!view) history.replaceState(history.state, '', '/' + location.search + location.hash)
+  else if (location.pathname !== '/') history.replaceState(history.state, '', viewToPath(view, data) + location.search + location.hash)
   startRouting()
   void storage.save(data)
   // With Supabase configured and a signed-in user, keep this document in sync from here on.
