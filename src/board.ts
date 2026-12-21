@@ -1,3 +1,4 @@
+import type { Loc } from './store'
 import type { AppData, Block, Week } from './types'
 import { DAY_KEYS } from './types'
 import { goalById, goals } from './goals'
@@ -244,4 +245,27 @@ export function findPhase(data: AppData, phaseId: string): { name: string; goal:
     if (i >= 0) return { name: plainText(phases[i].text).trim(), goal: g.name, next: phases[i + 1] ? plainText(phases[i + 1].text).trim() : undefined }
   }
   return undefined
+}
+
+/** Where a step lives, enough to edit or move it. */
+export interface StepRef {
+  block: Block
+  loc: Loc
+  parentId?: string
+  /** A day of this week, or a page's name. */
+  where: string
+}
+
+/** A phase's steps that can still be edited: this week's days and every page; done ones last. */
+export function phaseSteps(data: AppData, phaseId: string): StepRef[] {
+  const out: StepRef[] = []
+  const walkIn = (blocks: Block[] | undefined, loc: Loc, where: string, parentId?: string) => {
+    for (const b of blocks ?? []) {
+      if (b.type === 'todo' && b.phaseId === phaseId) out.push({ block: b, loc, parentId, where })
+      walkIn(b.children, loc, where, b.id)
+    }
+  }
+  for (const d of DAY_KEYS) walkIn(data.week.days[d], { kind: 'day', day: d }, d)
+  for (const l of data.lists) walkIn(l.items, { kind: 'list', listId: l.id }, l.name)
+  return out.sort((a, b) => Number(!!a.block.done) - Number(!!b.block.done))
 }

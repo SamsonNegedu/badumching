@@ -6962,3 +6962,21 @@ kbd.key {
 .goals-section h2 { font-family: var(--sans); font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 12px; }
 .goal-card.quiet { opacity: 0.78; }
 .goal-card.reached .gc-cover { filter: saturate(0.85); }
+/* Phases open from the path: dot and count are buttons that look like before. */
+button.gb-dot { padding: 0; cursor: pointer; }
+button.gb-dot:focus-visible, button.gb-prog:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button.gb-prog { background: none; border: none; padding: 0; font: inherit; color: var(--muted); cursor: pointer; text-align: left; text-decoration: underline dotted; text-underline-offset: 3px; }
+.gb-phase-panel { margin: 4px 0 14px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
+.gb-pp-head { display: flex; gap: 6px; justify-content: flex-end; }
+.gb-pp-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.gb-pp-steps li { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.gb-pp-steps li.done .gb-pp-text { color: var(--muted); text-decoration: line-through; }
+.gb-pp-text { flex: 1; }
+.gb-pp-plan { font: inherit; font-size: 13px; color: var(--muted); background: transparent; border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px; min-height: 32px; }
+.gb-pp-add { display: flex; gap: 8px; }
+.gb-pp-add input { flex: 1; font: inherit; background: transparent; color: var(--text); border: none; border-bottom: 1px dashed var(--border-strong); padding: 6px 0; min-height: 36px; }
+.gb-pp-add input:focus { outline: none; border-bottom: 1px solid var(--accent); }
+.primary-btn.danger { background: #b4432f; border-color: #b4432f; }
+@media (pointer: coarse) { .gb-pp-plan, .gb-pp-add input { min-height: 44px; } }
+.gb-pp-head { align-items: center; }
+.gb-pp-head h3 { margin: 0 auto 0 0; font-family: var(--sans); font-size: 15px; }

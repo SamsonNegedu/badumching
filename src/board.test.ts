@@ -6,7 +6,7 @@ vi.mock('./text', () => {
   return { plainText, textLength: (h: string) => plainText(h).length, isBlankHtml: (h: string) => plainText(h) === '', looksLikeUrl: () => false, normalizeUrl: (s: string) => s }
 })
 
-import { activeGoal, finishedPhases, goalBoard, parentOf, weekSteps } from './board'
+import { activeGoal, finishedPhases, goalBoard, parentOf, phaseSteps, weekSteps } from './board'
 import { mergeDocs } from './merge'
 
 const todo = (id: string, text: string, extra: Partial<Block> = {}): Block => ({ id, type: 'todo', text, done: false, ...extra })
@@ -238,5 +238,23 @@ describe('finishedPhases', () => {
     const after = structuredClone(before)
     after.lists[0].items[0].children = after.lists[0].items[0].children!.filter((b) => b.id !== 's3')
     expect(finishedPhases(before, after)).toEqual([])
+  })
+})
+
+describe('phaseSteps', () => {
+  it('finds a phase\'s steps on days and pages, with where they live, done ones last', () => {
+    const d = {
+      version: 1,
+      week: { id: 'w', start: '2026-12-21', days: { mon: [{ id: 'a', type: 'todo', text: 'A', done: true, phaseId: 'p' }], tue: [], wed: [], thu: [], fri: [], weekend: [], notes: [] } },
+      archive: [],
+      lists: [{ id: 'g', name: 'Goals', kind: 'doc', goals: true, items: [{ id: 'G', type: 'goal', text: 'G', children: [{ id: 'b', type: 'todo', text: 'B', done: false, phaseId: 'p' }] }] }],
+      folders: [],
+      routines: [],
+      settings: { accent: 'iris', theme: 'system' },
+    } as unknown as AppData
+    expect(phaseSteps(d, 'p').map((s) => [s.block.id, s.where, s.parentId])).toEqual([
+      ['b', 'Goals', 'G'],
+      ['a', 'mon', undefined],
+    ])
   })
 })

@@ -1,6 +1,6 @@
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { useStore, newBlock, type Loc } from '../store'
-import { cssUrl, daysBetween, goalBoard, goalForecast, parentOf, STARTERS } from '../board'
+import { cssUrl, daysBetween, goalBoard, goalForecast, parentOf, phaseSteps, STARTERS } from '../board'
 import { formatMinutes } from '../capacity'
 import { celebrateGoal } from '../celebration'
 import { goalHabits, goalNotes } from '../daily'
@@ -17,6 +17,8 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 export function GoalBoardView({ goalId }: { goalId: string }) {
   const data = useStore((s) => s.data)
+  const [open, setOpen] = useState<string | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const { updateBlock, addBlock, deleteBlock, insertBlocks, setView } = useStore.getState()
   const goal = goalById(data, goalId)
   const today = toISODate(new Date())
@@ -63,6 +65,17 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
     setGoal({ achieved: today, paused: undefined })
     const reward = board.rewards[0]?.title
     celebrateGoal(goal.name, reward, [...goal.id].reduce((n, c) => n + c.charCodeAt(0), 0))
+  }
+  /** Swap a phase with its neighbour among the goal's phases, leaving rewards where they are. */
+  const movePhase = (id: string, dir: -1 | 1) => {
+    const phases = kids.filter((b) => b.type === 'phase')
+    const i = phases.findIndex((b) => b.id === id)
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= phases.length) return
+    const order = [...phases]
+    ;[order[i], order[j]] = [order[j], order[i]]
+    let k = 0
+    setGoal({ children: kids.map((b) => (b.type === 'phase' ? order[k++] : b)) })
   }
   const tick = (b: Block, day: DayKey, parent?: string) => updateBlock({ kind: 'day', day }, b.id, { done: !b.done }, parent)
   const starter = (key: keyof typeof STARTERS) =>
@@ -152,7 +165,26 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
           </span>
         )}
         <span className="gb-actions">
-          {goal.block.achieved ? (
+          {confirmDelete ? (
+            <>
+              <span>Delete this goal, its rewards and path? Its steps stay, unlinked.</span>
+              <button className="ghost-btn" onClick={() => setConfirmDelete(false)}>Keep it</button>
+              <button
+                className="primary-btn small danger"
+                onClick={() => {
+                  // Rewards and phases go with the goal; its steps stay on the page, unlinked.
+                  const keep = kids
+                    .filter((b) => b.type !== 'reward' && b.type !== 'phase')
+                    .map((b) => (b.goalId === goal.id ? { ...b, goalId: undefined, phaseId: undefined } : b))
+                  setGoal({ children: keep })
+                  useStore.getState().deleteBlock(loc, goal.id, goalParent)
+                  setView({ name: 'goals' })
+                }}
+              >
+                Delete
+              </button>
+            </>
+          ) : goal.block.achieved ? (
             <button className="ghost-btn" onClick={() => setGoal({ achieved: undefined })}>Reopen</button>
           ) : (
             <>
@@ -161,6 +193,9 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
               </button>
               <button className="primary-btn small" onClick={achieve}>Mark reached</button>
             </>
+          )}
+          {!confirmDelete && (
+            <button className="ghost-btn subtle" onClick={() => setConfirmDelete(true)}>Delete</button>
           )}
         </span>
       </div>
@@ -195,7 +230,12 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
             <ol className="gb-route">
               {board.phases.map((p) => (
                 <li key={p.id} className={p.complete ? 'done' : p.id === board.current ? 'here' : ''} style={{ '--fill': `${p.total ? (p.done / p.total) * 100 : 0}%` } as CSSProperties}>
-                  <span className="gb-dot" aria-hidden="true" />
+                  <button
+                    className="gb-dot"
+                    aria-label={`Open ${p.name}`}
+                    aria-expanded={open === p.id}
+                    onClick={() => setOpen(open === p.id ? null : p.id)}
+                  />
                   <input
                     key={p.name}
                     aria-label="Phase"
@@ -206,11 +246,29 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
                       else e.target.value = p.name
                     }}
                   />
-                  <span className="gb-prog">{p.done} of {p.total} done</span>
+                  <button className="gb-prog" onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id}>
+                    {p.done} of {p.total} done
+                  </button>
                   {p.id === board.current && <span className="gb-you">You are here</span>}
                 </li>
               ))}
             </ol>
+            {open && board.phases.some((p) => p.id === open) && (
+              <PhasePanel
+                key={open}
+                phaseId={open}
+                name={board.phases.find((p) => p.id === open)!.name}
+                goalId={goal.id}
+                goalLoc={loc}
+                index={board.phases.findIndex((p) => p.id === open)}
+                count={board.phases.length}
+                onMove={(dir) => movePhase(open, dir)}
+                onRemove={() => {
+                  deleteBlock(loc, open, goal.id)
+                  setOpen(null)
+                }}
+              />
+            )}
             <button className="ghost-btn" onClick={() => addBlock(loc, 'New phase', 'phase', goal.id)}>+ Add a phase</button>
           </>
         ) : (
@@ -282,3 +340,117 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
 }
 
 const fmtDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+
+const PLAN_TO: [DayKey, string][] = [
+  ['mon', 'Monday'],
+  ['tue', 'Tuesday'],
+  ['wed', 'Wednesday'],
+  ['thu', 'Thursday'],
+  ['fri', 'Friday'],
+  ['weekend', 'Weekend'],
+  ['notes', 'Notes'],
+]
+
+/** One phase opened: its steps (tick, plan onto a day, remove), a field to add one, and order and delete for the phase. */
+function PhasePanel({
+  phaseId,
+  name,
+  goalId,
+  goalLoc,
+  index,
+  count,
+  onMove,
+  onRemove,
+}: {
+  phaseId: string
+  name: string
+  goalId: string
+  goalLoc: Loc
+  index: number
+  count: number
+  onMove: (dir: -1 | 1) => void
+  onRemove: () => void
+}) {
+  const data = useStore((s) => s.data)
+  const { updateBlock, deleteBlock, addBlock, moveBlock } = useStore.getState()
+  const [text, setText] = useState('')
+  const steps = phaseSteps(data, phaseId)
+
+  const add = () => {
+    const t = text.trim()
+    if (!t) return
+    // A new step waits with its goal on the goals page until it is planned onto a day.
+    addBlock(goalLoc, t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), 'todo', goalId, { goalId, phaseId })
+    setText('')
+  }
+
+  return (
+    <div className="gb-phase-panel" role="region" aria-label={`${name} steps`}>
+      <div className="gb-pp-head">
+        <h3>{name}</h3>
+        <button className="ghost-btn" disabled={index === 0} onClick={() => onMove(-1)} aria-label="Move phase earlier">←</button>
+        <button className="ghost-btn" disabled={index === count - 1} onClick={() => onMove(1)} aria-label="Move phase later">→</button>
+        <button className="ghost-btn subtle" onClick={onRemove}>Delete phase</button>
+      </div>
+      {steps.length ? (
+        <ul className="gb-pp-steps">
+          {steps.map((s) => (
+            <li key={s.block.id} className={s.block.done ? 'done' : ''}>
+              <button
+                className="check"
+                aria-label={s.block.done ? 'Mark not done' : 'Mark done'}
+                onClick={() => updateBlock(s.loc, s.block.id, { done: !s.block.done }, s.parentId)}
+              >
+                {s.block.done && (
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+                    <path d="M1.5 5.5L4 8l4.5-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+              </button>
+              <span className="gb-pp-text">{plainText(s.block.text)}</span>
+              {!s.block.done && (
+                <select
+                  className="gb-pp-plan"
+                  aria-label={`Plan ${plainText(s.block.text)}`}
+                  value={s.loc.kind === 'day' ? s.loc.day : ''}
+                  onChange={(e) => {
+                    const day = e.target.value as DayKey
+                    if (day && !s.parentId) moveBlock(s.loc, s.block.id, { kind: 'day', day })
+                    else if (day) {
+                      deleteBlock(s.loc, s.block.id, s.parentId)
+                      addBlock({ kind: 'day', day }, s.block.text, 'todo', undefined, { ...s.block, id: s.block.id })
+                    }
+                  }}
+                >
+                  {s.loc.kind !== 'day' && <option value="">Not planned</option>}
+                  {PLAN_TO.map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button className="gb-x" aria-label={`Delete ${plainText(s.block.text)}`} onClick={() => deleteBlock(s.loc, s.block.id, s.parentId)}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="gb-quiet">No steps in this phase yet.</p>
+      )}
+      <form
+        className="gb-pp-add"
+        onSubmit={(e) => {
+          e.preventDefault()
+          add()
+        }}
+      >
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a step" aria-label="Add a step to this phase" />
+        <button className="ghost-btn" type="submit" disabled={!text.trim()}>
+          Add
+        </button>
+      </form>
+    </div>
+  )
+}
