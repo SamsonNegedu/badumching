@@ -31,6 +31,19 @@ export interface ChatMessage {
   tool?: { name: string; error: boolean; changed: boolean; history: number }
 }
 
+/** What the assistant panel needs from a voice session, whichever model is behind it. */
+export interface LiveClient {
+  readonly isReady: boolean
+  readonly micAnalyser: AnalyserNode | null
+  readonly voiceAnalyser: AnalyserNode | null
+  connect(): void
+  disconnect(): void
+  setMuted(muted: boolean): void
+  sendText(text: string): void
+  startMic(): Promise<void>
+  stopMic(): void
+}
+
 export interface LiveCallbacks {
   onStatus: (status: LiveStatus) => void
   onMessage: (message: ChatMessage) => void
@@ -41,7 +54,7 @@ export interface LiveCallbacks {
   onMicChange: (on: boolean) => void
 }
 
-const uid = () => Math.random().toString(36).slice(2, 10)
+export const uid = () => Math.random().toString(36).slice(2, 10)
 
 /* ————— schemas ————— */
 
@@ -93,7 +106,7 @@ export const ASSISTANT_FLOWS = [
 ]
 
 /** What the model needs to know that the tool descriptions do not say: the date, and how to behave. */
-function systemInstruction(): string {
+export function systemInstruction(): string {
   const { data } = useStore.getState()
   const now = new Date()
   const today = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
@@ -116,7 +129,7 @@ function systemInstruction(): string {
 
 /* ————— audio helpers ————— */
 
-function pcm16(float32: Float32Array): ArrayBuffer {
+export function pcm16(float32: Float32Array): ArrayBuffer {
   const buf = new ArrayBuffer(float32.length * 2)
   const view = new DataView(buf)
   for (let i = 0; i < float32.length; i++) {
@@ -126,7 +139,7 @@ function pcm16(float32: Float32Array): ArrayBuffer {
   return buf
 }
 
-function toBase64(buf: ArrayBuffer): string {
+export function toBase64(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf)
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
@@ -134,13 +147,13 @@ function toBase64(buf: ArrayBuffer): string {
 }
 
 /** An analyser sized for loudness readings a frame at a time: 1024 samples, 64 ms of microphone or 43 ms of speech. */
-function tap(ctx: AudioContext): AnalyserNode {
+export function tap(ctx: AudioContext): AnalyserNode {
   const node = ctx.createAnalyser()
   node.fftSize = 1024
   return node
 }
 
-function fromBase64(b64: string): Float32Array {
+export function fromBase64(b64: string): Float32Array {
   const bin = atob(b64)
   const bytes = new Uint8Array(bin.length)
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
@@ -158,7 +171,7 @@ interface FunctionCall {
   args?: Record<string, unknown>
 }
 
-export class GeminiLiveClient {
+export class GeminiLiveClient implements LiveClient {
   private ws: WebSocket | null = null
   private ready = false
   private closing = false

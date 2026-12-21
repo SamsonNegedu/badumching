@@ -2511,7 +2511,7 @@ const RAW_SPECS: ToolSpec[] = [
         `Cover: ${cover}`,
         `Calendar sync: ${s.calendar ? s.calendar.provider : 'off'}`,
         `Cloud sync: ${{ unconfigured: 'not set up', 'signed-out': 'signed out', syncing: 'on, syncing', synced: 'on', error: 'on, with an error' }[useSync.getState().status]}`,
-        `Voice & chat: ${s.geminiKey ? 'on' : 'off'}`,
+        `Voice & chat: ${s.geminiKey || s.openaiKey ? 'on' : 'off'}`,
       ].join('\n')
     },
   },

@@ -354,8 +354,10 @@ export function mergeDocs(base: AppData | null, local: AppData, remote: AppData)
   delete settings.anthropicKey
   delete settings.unsplashKey
   delete settings.geminiKey
+  delete settings.openaiKey
   if (local.settings.anthropicKey) settings.anthropicKey = local.settings.anthropicKey
   if (local.settings.unsplashKey) settings.unsplashKey = local.settings.unsplashKey
   if (local.settings.geminiKey) settings.geminiKey = local.settings.geminiKey
+  if (local.settings.openaiKey) settings.openaiKey = local.settings.openaiKey
   return { ...doc, settings, version: 1 }
 }

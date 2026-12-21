@@ -562,6 +562,8 @@ interface Store {
   setCalendarConfig(config?: CalendarConfig): void
   setAnthropicKey(anthropicKey?: string): void
   setGeminiKey(geminiKey?: string): void
+  /** The OpenAI key and which model voice and chat use. */
+  setVoice(patch: Partial<Pick<AppData['settings'], 'openaiKey' | 'voiceProvider'>>): void
   /** Add this week's meetings as to-dos on their weekday; returns how many were new. */
   addMeetings(meetings: Meeting[]): number
   /** Session-only import state: 'importing', 'needs-auth', a result message, or null. */
@@ -1638,6 +1640,8 @@ export const useStore = create<Store>((set, get) => {
 
     setGeminiKey: (geminiKey) =>
       update((d) => ({ ...d, settings: { ...d.settings, geminiKey } })),
+    setVoice: (patch) =>
+      update((d) => ({ ...d, settings: { ...d.settings, ...patch } })),
 
     calendarStatus: null,
     setCalendarStatus: (calendarStatus) => set({ calendarStatus }),

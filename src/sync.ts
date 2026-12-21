@@ -152,6 +152,7 @@ function forRemote(data: AppData): AppData {
   delete settings.anthropicKey
   delete settings.unsplashKey
   delete settings.geminiKey
+  delete settings.openaiKey
   return { ...data, settings }
 }
 
@@ -161,6 +162,7 @@ function withLocalOnly(remote: AppData, local: AppData): AppData {
   if (local.settings.anthropicKey) settings.anthropicKey = local.settings.anthropicKey
   if (local.settings.unsplashKey) settings.unsplashKey = local.settings.unsplashKey
   if (local.settings.geminiKey) settings.geminiKey = local.settings.geminiKey
+  if (local.settings.openaiKey) settings.openaiKey = local.settings.openaiKey
   return { ...remote, settings }
 }
 

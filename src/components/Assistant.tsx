@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStore } from '../store'
-import { GeminiLiveClient, type ChatMessage, type LiveStatus } from '../geminiLive'
+import { GeminiLiveClient, type ChatMessage, type LiveCallbacks, type LiveClient, type LiveStatus } from '../geminiLive'
+import { OpenAIRealtimeClient } from '../openaiLive'
+import { voiceModel } from '../voice'
 import { AssistantSettings } from './AssistantSettings'
 import { Orb, type OrbMode } from './Orb'
 import { useDismiss } from './dismiss'
@@ -98,7 +100,8 @@ export function Assistant() {
   const setOpen = useStore((s) => s.setAssistantOpen)
   const view = useStore((s) => s.view)
   const setView = useStore((s) => s.setView)
-  const geminiKey = useStore((s) => s.data.settings.geminiKey)
+  const voiceProvider = useStore((s) => voiceModel(s.data.settings)?.provider)
+  const voiceKey = useStore((s) => voiceModel(s.data.settings)?.key)
   const historyHas = useStore((s) => s.historyHas)
   const historySince = useStore((s) => s.historySince)
   const undo = useStore((s) => s.undo)
@@ -117,9 +120,9 @@ export function Assistant() {
   /** Asked, and nothing back yet. */
   const [pending, setPending] = useState(false)
 
-  const clientRef = useRef<GeminiLiveClient | null>(null)
+  const clientRef = useRef<LiveClient | null>(null)
   // The same session, as rendering sees it: the ref is for the handlers, which need it at once.
-  const [session, setSession] = useState<GeminiLiveClient | null>(null)
+  const [session, setSession] = useState<LiveClient | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -142,17 +145,17 @@ export function Assistant() {
       clientRef.current = null
       setSession(null)
     },
-    [geminiKey],
+    [voiceKey, voiceProvider],
   )
 
   /** The session, made on first use; without a key the setup opens instead. */
-  const client = (): GeminiLiveClient | null => {
-    if (!geminiKey) {
+  const client = (): LiveClient | null => {
+    if (!voiceKey) {
       setSettingsOpen(true)
       return null
     }
     if (clientRef.current) return clientRef.current
-    const c = new GeminiLiveClient(geminiKey, {
+    const callbacks: LiveCallbacks = {
       onStatus: (s) => {
         setStatus(s)
         if (s === 'idle' || s === 'error') setPending(false)
@@ -167,7 +170,8 @@ export function Assistant() {
       },
       onUserDraft: setUserDraft,
       onMicChange: setMicOn,
-    })
+    }
+    const c = voiceProvider === 'openai' ? new OpenAIRealtimeClient(voiceKey, callbacks) : new GeminiLiveClient(voiceKey, callbacks)
     clientRef.current = c
     setSession(c)
     return c
@@ -224,7 +228,7 @@ export function Assistant() {
 
   const live = status === 'connecting' || status === 'ready'
   const mode: OrbMode = status === 'connecting' || pending ? 'thinking' : modelDraft ? 'speaking' : micOn ? 'listening' : 'idle'
-  const statusLabel = !geminiKey
+  const statusLabel = !voiceKey
     ? 'Not set up'
     : status === 'error'
       ? 'Connection problem'
@@ -304,7 +308,7 @@ export function Assistant() {
                 </button>
                 <div className="menu-sep" role="separator" />
                 <button role="menuitem" onClick={pick(() => setSettingsOpen(true))}>
-                  {geminiKey ? 'API key…' : 'Set up an API key…'}
+                  {voiceKey ? 'Voice model…' : 'Set up a voice model…'}
                 </button>
               </div>
             )}
@@ -357,7 +361,7 @@ export function Assistant() {
         </div>
 
         <footer className="assistant-dock">
-          {geminiKey ? (
+          {voiceKey ? (
             <div className="assistant-input-row">
               <input
                 ref={inputRef}
@@ -387,10 +391,7 @@ export function Assistant() {
                 Connect a voice model
               </button>
               <p className="assistant-connect-hint">
-                Needs a Gemini API key.{' '}
-                <a className="assistant-try-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
-                  Get one at Google AI Studio
-                </a>
+                Needs an OpenAI or Gemini API key.
               </p>
             </>
           )}

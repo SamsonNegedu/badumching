@@ -260,6 +260,10 @@ export interface Settings {
   unsplashKey?: string
   /** Gemini API key for live voice and cobrowsing help; stored locally only. */
   geminiKey?: string
+  /** OpenAI key for voice and chat; local-only, like the Gemini key. */
+  openaiKey?: string
+  /** Which model voice and chat use when both keys are set; absent → Gemini. */
+  voiceProvider?: 'gemini' | 'openai'
   coverCredit?: CoverCredit
   /** Hours of work a weekday holds, for the capacity readout; absent → 8. */
   dayHours?: number

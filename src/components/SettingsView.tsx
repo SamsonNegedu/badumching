@@ -8,6 +8,7 @@ import { ACCENTS, LOOKS, SYNC_DOT, THEMES, isHexColor } from './Sidebar'
 import { CalendarSettings } from './CalendarSettings'
 import { AccountSettings, SignInForm, buildLabel } from './AccountSettings'
 import { AssistantSettings } from './AssistantSettings'
+import { VOICE_NAMES, voiceModel } from '../voice'
 
 /** Settings as a page with three tabs, so no tab needs a long scroll. Account comes first: signing in is what makes the planner follow you. */
 
@@ -107,7 +108,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
 function AccountTab({ onCalendar, onVoice, onAccount }: { onCalendar: () => void; onVoice: () => void; onAccount: () => void }) {
   const sync = useSync()
   const calendar = useStore((s) => s.data.settings.calendar)
-  const geminiKey = useStore((s) => s.data.settings.geminiKey)
+  const voice = useStore((s) => voiceModel(s.data.settings))
   const setView = useStore((s) => s.setView)
   const current = useStore((s) => s.view)
   return (
@@ -144,9 +145,9 @@ function AccountTab({ onCalendar, onVoice, onAccount }: { onCalendar: () => void
             {calendar ? 'Manage' : 'Set up'}
           </button>
         </Row>
-        <Row label="Voice & chat" hint={geminiKey ? 'Gemini' : 'Off'}>
+        <Row label="Voice & chat" hint={voice ? VOICE_NAMES[voice.provider] : 'Off'}>
           <button className="ghost-btn" onClick={onVoice}>
-            {geminiKey ? 'Manage' : 'Set up'}
+            {voice ? 'Manage' : 'Set up'}
           </button>
         </Row>
       </Card>
