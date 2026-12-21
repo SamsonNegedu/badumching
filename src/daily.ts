@@ -139,3 +139,15 @@ export function dayShare(data: AppData, goalId: string, day: DayKey): number {
 /** Whole days since a date, for "2 days ago" labels. */
 export const daysAgo = (today: string, date: string) =>
   Math.round((parseISODate(today).getTime() - parseISODate(date).getTime()) / 86_400_000)
+
+/** Open to-dos left on the day before today on this week; meetings and repeating ones stay put. */
+export function leftFromYesterday(data: AppData, now = new Date()): { day: Exclude<DayKey, 'notes'>; ids: string[] } | undefined {
+  const today = toISODate(now)
+  if (today < data.week.start) return undefined
+  const order: Exclude<DayKey, 'notes'>[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'weekend']
+  const i = order.indexOf(dayKeyOf(now))
+  if (i <= 0) return undefined
+  const day = order[i - 1]
+  const ids = (data.week.days[day] ?? []).filter((b) => b.type === 'todo' && !b.done && !b.eventId && !b.routineId).map((b) => b.id)
+  return ids.length ? { day, ids } : undefined
+}

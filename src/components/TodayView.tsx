@@ -3,7 +3,7 @@ import { useStore } from '../store'
 import { goalById } from '../goals'
 import { plainText } from '../text'
 import { activeGoal } from '../board'
-import { checkinDue, checkinOn, checkinStreak, clockOf, dayKeyOf, dayShare, daysAgo, missedCheckin } from '../daily'
+import { checkinDue, checkinOn, checkinStreak, clockOf, leftFromYesterday, dayKeyOf, dayShare, daysAgo, missedCheckin } from '../daily'
 import { journalLine } from '../journal'
 import { DEFAULT_DAY_HOURS } from '../capacity'
 import { parseISODate, toISODate } from '../week'
@@ -52,6 +52,7 @@ export function TodayView() {
         <span className="today-date">{now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
       </header>
       <GoalStrip />
+      {live && <CarryOver now={now} day={day} />}
       {live ? (
         <TodoSection
           title={DAY_NAME[day]}
@@ -125,5 +126,24 @@ function Checkin({ date, day, label }: { date: string; day: Exclude<DayKey, 'not
         Not today
       </button>
     </section>
+  )
+}
+
+/** Yesterday's open to-dos, offered once on Today with one tap to bring them over. */
+function CarryOver({ now, day }: { now: Date; day: Exclude<DayKey, 'notes'> }) {
+  const data = useStore((s) => s.data)
+  const moveMany = useStore((s) => s.moveMany)
+  const left = leftFromYesterday(data, now)
+  if (!left) return null
+  const n = left.ids.length
+  return (
+    <div className="carry-over" role="status">
+      <span>
+        {n} open from {DAY_NAME[left.day]}
+      </span>
+      <button className="primary-btn" onClick={() => moveMany(left.ids.map((id) => ({ id, loc: { kind: 'day', day: left.day } })), { kind: 'day', day })}>
+        Bring {n === 1 ? 'it' : 'them'} to today
+      </button>
+    </div>
   )
 }

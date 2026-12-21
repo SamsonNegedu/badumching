@@ -6,7 +6,7 @@ vi.mock('./text', () => {
   return { plainText, textLength: (h: string) => plainText(h).length, isBlankHtml: (h: string) => plainText(h) === '', looksLikeUrl: () => false, normalizeUrl: (s: string) => s }
 })
 
-import { checkinDue, checkinOn, checkinStreak, dateOfDay, dayKeyOf, dayShare, goalHabits, goalNotes, missedCheckin } from './daily'
+import { checkinDue, checkinOn, checkinStreak, dateOfDay, dayKeyOf, dayShare, goalHabits, goalNotes, leftFromYesterday, missedCheckin } from './daily'
 
 const todo = (id: string, extra: Partial<Block> = {}): Block => ({ id, type: 'todo', text: id, done: false, ...extra })
 const days = (over: Partial<Record<DayKey, Block[]>> = {}): Week['days'] => ({ mon: [], tue: [], wed: [], thu: [], fri: [], weekend: [], notes: [], ...over })
@@ -97,5 +97,13 @@ describe('habits, notes and progress', () => {
   it('says how much of a goal today moved', () => {
     const d = base({ week: { id: 'w', start: '2026-12-21', days: days({ mon: [todo('a', { goalId: 'b1', minutes: 30, done: true })], tue: [todo('b', { goalId: 'b1', minutes: 90 })] }) } })
     expect(dayShare(d, 'b1', 'mon')).toBe(25)
+  })
+})
+
+describe('carry over', () => {
+  it('finds yesterday\'s open to-dos, not done, meetings or repeats', () => {
+    const d = base({ week: { id: 'w', start: '2026-12-21', days: days({ mon: [todo('a'), todo('b', { done: true }), todo('c', { routineId: 'r' }), todo('e', { eventId: 'x' })] }) } })
+    expect(leftFromYesterday(d, new Date(2026, 11, 22, 9))).toEqual({ day: 'mon', ids: ['a'] })
+    expect(leftFromYesterday(d, new Date(2026, 11, 21, 9))).toBeUndefined()
   })
 })
