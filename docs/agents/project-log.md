@@ -6,3 +6,4 @@
 - 2026-12-21 #7 #8 #16: Today screen, smallest versions, check-in, goal-linked journal (PR #21 on main). Deferred: habits/notes on board UI, reward line per Today item, close_day check-in, mood pattern in review, weekend check-in after early rollover.
 - 2026-12-21 #13: weekly review shows per-goal done/missed, suggested budgets, budgets over free time, moods and the week's notes (PR #22 on main).
 - 2026-12-21 #9 #15: iPad two-pane Today, portrait two-column week, ⌥T/⌥W/⌥B, tick spring, quiet-day hint (PR #23 on main). Not done: AC-67 PWA (upstream removed it on purpose), long-press drag audit, Modern look screenshots, 768 exact width.
+- 2026-12-21 #14: assistant flows (check-in, fell behind, curriculum, review) in the in-app assistant's rules; goals need confirmed to delete (PR #24 on main). AC-89 waits for #10.

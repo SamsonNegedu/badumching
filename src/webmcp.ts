@@ -1192,18 +1192,22 @@ const RAW_SPECS: ToolSpec[] = [
   {
     name: 'delete_item',
     description:
-      'Remove an item from the planner for good. Find it by text or id, naming the day or page when needed. Prefer complete_item when the user just finished something.',
+      'Remove an item from the planner for good. Find it by text or id, naming the day or page when needed. Prefer complete_item when the user just finished something. A goal is refused without confirmed: true, which only an explicit ask from the user justifies.',
     inputSchema: {
       type: 'object',
       properties: {
         item: { type: 'string', description: 'The item to delete, by text or id.' },
         where: { type: 'string', description: 'Day or page to look in. Optional.' },
+        confirmed: { type: 'boolean', description: 'Needed to delete a goal: true only after the user has asked for that goal to go.' },
       },
       required: ['item'],
     },
     annotations: { consequentialHint: true },
-    execute: ({ item, where }) => {
+    execute: ({ item, where, confirmed }) => {
       const f = findItem(str(item), str(where) || undefined)
+      if (f.block.type === 'goal' && confirmed !== true) {
+        throw new ToolError(`"${plain(f.block.text)}" is a goal, with its rewards and path. Delete it only if the user asked for exactly that: confirm with them, then call again with confirmed: true.`)
+      }
       useStore.getState().deleteBlock(f.ref.loc, f.ref.id, f.ref.parentId)
       return `Deleted "${plain(f.block.text)}" from ${f.where}.`
     },
@@ -1820,7 +1824,7 @@ const RAW_SPECS: ToolSpec[] = [
   {
     name: 'set_goal_time',
     description:
-      'Set when goal work happens on each day (HH:MM, or "none" for no goal time that day) and the working hours on weekdays, inside which nothing about goals interrupts. Days: monday…friday, weekdays (all five), weekend.',
+      'Set when goal work happens on each day (HH:MM, or "none" for no goal time that day) and the working hours on weekdays, inside which nothing about goals interrupts. Days: monday…friday, weekdays (all five), weekend. Change work hours only when the user asks to.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -3306,15 +3310,20 @@ const RAW_SPECS: ToolSpec[] = [
       type: 'object',
       properties: {
         page: { type: 'string', description: 'The page name, exactly.' },
+        confirmed: { type: 'boolean', description: 'Needed when the page holds goals: true only after the user asked for those goals to go.' },
       },
       required: ['page'],
     },
     annotations: { consequentialHint: true },
-    execute: ({ page }) => {
+    execute: ({ page, confirmed }) => {
       const n = str(page).trim().toLowerCase()
       const { data, deleteList, setView } = useStore.getState()
       const list = data.lists.find((l) => l.name.toLowerCase() === n)
       if (!list) throw new ToolError(`No page called "${page}" (the name must match exactly). Pages: ${data.lists.map((l) => l.name).join(', ')}.`)
+      const goalCount = list.items.filter((b) => b.type === 'goal').length
+      if (goalCount && confirmed !== true) {
+        throw new ToolError(`"${list.name}" holds ${goalCount} goal${goalCount === 1 ? '' : 's'}. Delete it only if the user asked for exactly that: confirm with them, then call again with confirmed: true.`)
+      }
       deleteList(list.id)
       setView({ name: 'week' })
       return `Deleted the page "${list.name}".`

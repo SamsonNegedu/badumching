@@ -68,3 +68,10 @@ imported meetings carry their length; get_items shows each weekday's hours again
 
 Items are addressed by their text or the short id get_items returns; places by day name
 (Monday…Friday, Weekend, Notes, today, tomorrow) or page name; dates as YYYY-MM-DD.
+
+How to behave (the in-app assistant follows the same rules):
+- Read freely, propose, write only after the user agrees; undo_last takes back any change.
+- Deleting a goal (delete_item) or a page holding goals (delete_page) needs confirmed: true, after an explicit ask.
+- Check-in: ask great / ok / rough and anything to note, then check_in. Fell behind: forecast_goal, then plan_goal on days with room.
+  Goal with a date: set_goal_target, draft_curriculum, apply_curriculum on a yes.
+- Never change work hours (set_goal_time) or delete goals unless asked.
