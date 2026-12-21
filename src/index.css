@@ -6923,3 +6923,23 @@ kbd.key {
 .gb-note { margin: 4px 0; font-family: var(--body-serif); font-style: italic; }
 .gb-note span { font-style: normal; color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
 .today-rewards { margin: -6px 0 0; color: var(--muted); font-family: var(--body-serif); font-style: italic; }
+
+/* ————— Goals ————— */
+.goals-view { max-width: 1040px; margin: 0 auto; padding: 32px 24px 96px; }
+.goals-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.goals-head h1 { font-family: var(--sans); font-size: 28px; margin: 0; }
+.goals-empty { border: 1px dashed var(--border-strong); border-radius: 16px; padding: 40px 24px; text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.goals-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.goal-card { display: flex; flex-direction: column; text-align: left; padding: 0; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; overflow: hidden; transition: border-color 0.15s, transform 0.15s; }
+.goal-card:hover { border-color: var(--border-strong); }
+.goal-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) { .goal-card:hover { transform: translateY(-2px); } }
+.gc-cover { height: 132px; background: color-mix(in srgb, var(--goal) 22%, var(--surface)); background-size: cover; background-position: center; }
+.gc-body { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 16px; }
+.gc-body b { font-family: var(--sans); font-size: 17px; }
+.gc-reward { color: var(--muted); font-family: var(--body-serif); font-style: italic; }
+.gc-meta { color: var(--muted); font-size: 13px; min-height: 1em; }
+.gc-bar { height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; margin-top: 6px; }
+.gc-bar span { display: block; height: 100%; background: var(--goal); }
+.gb-name { font: inherit; color: inherit; background: transparent; border: none; padding: 0; width: 100%; border-radius: 6px; }
+.gb-name:focus { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -52,6 +52,7 @@ export interface Focus {
 export type View =
   | { name: 'week' }
   | { name: 'today' }
+  | { name: 'goals' }
   | { name: 'list'; listId: string }
   | { name: 'archive'; weekId: string }
   /** The guide: how goals work, and what an agent can be asked for. Reached from Settings; closing returns to `from`. */

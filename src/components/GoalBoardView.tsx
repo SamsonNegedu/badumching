@@ -74,8 +74,21 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
       />
       <header className="gb-head">
         <div>
-          <button className="gb-back" onClick={() => setView({ name: 'list', listId: goal.pageId })}>{goal.page}</button>
-          <h1 className="view-title">{goal.name}</h1>
+          <button className="gb-back" onClick={() => setView({ name: 'goals' })}>Goals</button>
+          <h1 className="view-title">
+            <input
+              key={goal.name}
+              className="gb-name"
+              aria-label="Goal name"
+              defaultValue={goal.name}
+              onFocus={(e) => goal.name === 'New goal' && e.currentTarget.select()}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+              onBlur={(e) => {
+                const v = e.target.value.trim()
+                if (v && v !== goal.name) setGoal({ text: v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') })
+              }}
+            />
+          </h1>
           <textarea
             id="gb-why"
             rows={2}

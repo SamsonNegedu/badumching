@@ -18,6 +18,7 @@ import { HandoffSheet } from './components/Handoff'
 import { signInLinkError } from './supabase'
 import { GuideView } from './components/GuideView'
 import { TodayView } from './components/TodayView'
+import { GoalsView } from './components/GoalsView'
 import { GoalBoardView } from './components/GoalBoardView'
 import { Assistant } from './components/Assistant'
 import { importWeekMeetings } from './calendar'
@@ -217,6 +218,7 @@ export default function App() {
         {view.name === 'guide' && <GuideView />}
         {view.name === 'goal' && <GoalBoardView key={view.goalId} goalId={view.goalId} />}
         {view.name === 'today' && <TodayView />}
+        {view.name === 'goals' && <GoalsView />}
       </main>
       <FormatToolbar />
       <SelectionBar />
