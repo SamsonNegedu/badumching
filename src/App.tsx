@@ -272,7 +272,12 @@ function PhaseCelebration() {
         const seed = Math.floor(Date.parse(`${s.data.week.start}T12:00:00Z`) / 604800000)
         const phase = findPhase(s.data, done.id)
         const copy = phase
-          ? { kicker: 'A stage behind you', headline: `${phase.name} done`, message: phase.next ? `Next up: ${phase.next}.` : 'That was the last stage. The goal is in reach.', label: phase.goal }
+          ? {
+              kicker: phase.reward ? 'Reward unlocked' : 'A stage behind you',
+              headline: `${phase.name} done`,
+              message: phase.reward ? `${phase.reward}. You earned it.${phase.next ? ` Next up: ${phase.next}.` : ''}` : phase.next ? `Next up: ${phase.next}.` : 'That was the last stage. The goal is in reach.',
+              label: phase.goal,
+            }
           : undefined
         window.dispatchEvent(new CustomEvent(CELEBRATION_EVENT, { detail: { done: done.total, start: s.data.week.start, theme: seed % THEMES.length, seed, copy } }))
       }),

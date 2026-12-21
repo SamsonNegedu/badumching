@@ -1133,7 +1133,7 @@ export const useStore = create<Store>((set, get) => {
         const i = blocks.findIndex((b) => b.id === id)
         // A goal's rewards and phases are hidden from lists, so they are never a new parent.
         let p = i - 1
-        while (p >= 0 && (blocks[p].type === 'reward' || blocks[p].type === 'phase')) p--
+        while (p >= 0 && (blocks[p].type === 'reward' || blocks[p].type === 'phase' || blocks[p].vision)) p--
         if (i <= 0 || p < 0) return blocks
         const prev = blocks[p]
         // Nested under a goal, the block serves it.

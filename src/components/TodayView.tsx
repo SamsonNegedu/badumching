@@ -34,14 +34,14 @@ export function TodayView() {
   const hours = day === 'weekend' ? (data.settings.weekendHours ?? data.settings.dayHours ?? DEFAULT_DAY_HOURS) : (data.settings.dayHours ?? DEFAULT_DAY_HOURS)
   const todayIso = toISODate(now)
   const missed = missedCheckin(data, todayIso)
-  const rewards = [
-    ...new Set(
-      (data.week.days[day] ?? []).flatMap((it) => {
-        const r = it.goalId ? goalById(data, it.goalId)?.block.children?.find((c) => c.type === 'reward') : undefined
-        return r ? [plainText(r.text)] : []
-      }),
-    ),
-  ]
+  // Each goal with a step today, with why it matters and what it earns: the reason, where the work is.
+  const whys = [...new Set((data.week.days[day] ?? []).flatMap((it) => (it.goalId ? [it.goalId] : [])))].flatMap((id) => {
+    const g = goalById(data, id)
+    if (!g) return []
+    const reward = g.block.children?.find((c) => c.type === 'reward' && !c.phaseId)
+    const why = g.block.detail?.trim()
+    return why || reward ? [{ id, name: g.name, why, reward: reward ? plainText(reward.text) : undefined }] : []
+  })
 
   const assistantOpen = useStore((s) => s.assistantOpen)
   const goal = wide && !assistantOpen ? activeGoal(data, toISODate(now)) : undefined
@@ -65,8 +65,18 @@ export function TodayView() {
       ) : (
         <p className="today-empty">Next week is up already. Plan it on This Week.</p>
       )}
-      {live && rewards.length > 0 && (
-        <p className="today-rewards">Today moves you toward: {rewards.join(' · ')}</p>
+      {live && whys.length > 0 && (
+        <ul className="today-whys" aria-label="Why today's steps matter">
+          {whys.map((w) => (
+            <li key={w.id}>
+              <button onClick={() => useStore.getState().setView({ name: 'goal', goalId: w.id })}>
+                <b>{w.name}</b>
+                {w.why && <span className="today-why">{w.why}</span>}
+                {w.reward && <span className="today-for">For {w.reward}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
       {missed && <Checkin date={missed} day={dayKeyOf(parseISODate(missed))} label={daysAgo(todayIso, missed) === 1 ? `How did yesterday go?` : `How did ${DAY_NAME[dayKeyOf(parseISODate(missed))]} go?`} />}
       {checkinDue(data.settings, day, clockOf(now)) && <Checkin date={todayIso} day={day} label="How did today go?" />}

@@ -18,6 +18,15 @@ export interface Reward {
   title: string
   detail?: string
   src?: string
+  /** Set when the reward is for finishing one phase rather than the whole goal. */
+  phaseId?: string
+}
+
+/** One piece of a goal's vision board: a picture or a quote. */
+export interface VisionItem {
+  id: string
+  src?: string
+  quote?: string
 }
 
 export interface Phase {
@@ -26,6 +35,10 @@ export interface Phase {
   done: number
   total: number
   complete: boolean
+  /** Minutes estimated for its open steps. */
+  minutesLeft: number
+  /** What finishing this phase earns, if anything. */
+  reward?: Reward
 }
 
 export interface Board {
@@ -34,8 +47,12 @@ export interface Board {
   target?: string
   daysLeft?: number
   cover?: string
+  /** Rewards for the whole goal; phase rewards sit on their phase. */
   rewards: Reward[]
   phases: Phase[]
+  vision: VisionItem[]
+  /** Steps done over steps in all phases, 0–1. */
+  progress: number
   /** The first phase with unfinished steps, else the first with none yet. */
   current?: string
 }
@@ -74,12 +91,23 @@ export function goalBoard(data: AppData, goalId: string, today: string): Board |
   if (!g) return undefined
   const kids = g.block.children ?? []
   const steps = stepsByPhase(data)
+  const rewards: Reward[] = kids
+    .filter((b) => b.type === 'reward')
+    .map((b) => ({ id: b.id, title: plainText(b.text).trim(), detail: b.detail, src: b.src, phaseId: b.phaseId }))
   const phases = kids
     .filter((b) => b.type === 'phase')
     .map((b) => {
       const list = steps.get(b.id) ?? []
       const done = list.filter((s) => s.done).length
-      return { id: b.id, name: plainText(b.text).trim(), done, total: list.length, complete: list.length > 0 && done === list.length }
+      return {
+        id: b.id,
+        name: plainText(b.text).trim(),
+        done,
+        total: list.length,
+        complete: list.length > 0 && done === list.length,
+        minutesLeft: list.filter((s) => !s.done).reduce((n, s) => n + (s.minutes ?? 0), 0),
+        reward: rewards.find((r) => r.phaseId === b.id),
+      }
     })
   const target = g.block.target
   return {
@@ -88,10 +116,11 @@ export function goalBoard(data: AppData, goalId: string, today: string): Board |
     target,
     daysLeft: target ? daysBetween(today, target) : undefined,
     cover: g.block.src,
-    rewards: kids
-      .filter((b) => b.type === 'reward')
-      .map((b) => ({ id: b.id, title: plainText(b.text).trim(), detail: b.detail, src: b.src })),
+    rewards: rewards.filter((r) => !r.phaseId || !phases.some((p) => p.id === r.phaseId)),
     phases,
+    vision: kids.filter((b) => b.vision).map((b) => (b.src ? { id: b.id, src: b.src } : { id: b.id, quote: plainText(b.text).trim() })),
+    // Each phase counts the same, so empty later phases keep the ring honest.
+    progress: phases.length ? phases.reduce((n, p) => n + (p.total ? p.done / p.total : 0), 0) / phases.length : 0,
     // The first phase not yet finished, in order: an empty one is not started, so work added further on never jumps past it.
     current: phases.find((p) => !p.complete)?.id,
   }
@@ -239,11 +268,14 @@ export function budgetsOverRoom(data: AppData): { budgets: number; room: number 
 }
 
 /** A phase by id with its goal's name and the phase after it, for celebration copy. */
-export function findPhase(data: AppData, phaseId: string): { name: string; goal: string; next?: string } | undefined {
+export function findPhase(data: AppData, phaseId: string): { name: string; goal: string; next?: string; reward?: string } | undefined {
   for (const g of goals(data)) {
     const phases = (g.block.children ?? []).filter((b) => b.type === 'phase')
     const i = phases.findIndex((p) => p.id === phaseId)
-    if (i >= 0) return { name: plainText(phases[i].text).trim(), goal: g.name, next: phases[i + 1] ? plainText(phases[i + 1].text).trim() : undefined }
+    if (i >= 0) {
+      const reward = (g.block.children ?? []).find((b) => b.type === 'reward' && b.phaseId === phaseId)
+      return { name: plainText(phases[i].text).trim(), goal: g.name, next: phases[i + 1] ? plainText(phases[i + 1].text).trim() : undefined, reward: reward ? plainText(reward.text).trim() : undefined }
+    }
   }
   return undefined
 }

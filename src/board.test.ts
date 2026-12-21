@@ -189,6 +189,22 @@ describe('weekSteps', () => {
   })
 })
 
+describe('phase rewards and vision', () => {
+  it('puts a phase reward on its phase, keeps goal rewards apart, and reads the vision board', () => {
+    const d = data()
+    d.lists[0].items[0].children!.push(
+      { id: 'r3', type: 'reward', text: 'New headphones', phaseId: 'p2' },
+      { id: 'v1', type: 'image', text: '', src: 'https://x/y.jpg', vision: true },
+      { id: 'v2', type: 'text', text: 'Fluent by spring', vision: true },
+    )
+    const b = goalBoard(d, 'b1', '2026-12-21')!
+    expect(b.rewards.map((r) => r.id)).toEqual(['r1', 'r2'])
+    expect(b.phases.find((p) => p.id === 'p2')!.reward?.title).toBe('New headphones')
+    expect(b.vision).toEqual([{ id: 'v1', src: 'https://x/y.jpg' }, { id: 'v2', quote: 'Fluent by spring' }])
+    expect(b.progress).toBeCloseTo((1 + 1 / 2 + 0) / 3)
+  })
+})
+
 describe('current phase and linked steps', () => {
   it('stays on an empty earlier phase when steps go to a later one', () => {
     const d = data()

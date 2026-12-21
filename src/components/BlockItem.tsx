@@ -1354,7 +1354,7 @@ export function BlockItem({ block, siblings, loc, parentId, footer, hideChildren
           <ul className="todos">
             {/* A goal's rewards and phases live on its board; they stay in siblings so indexes match the store. */}
             {children.map((c) =>
-              c.type === 'reward' || c.type === 'phase' ? null : <BlockItem key={c.id} block={c} siblings={children} loc={loc} parentId={block.id} />,
+              c.type === 'reward' || c.type === 'phase' || c.vision ? null : <BlockItem key={c.id} block={c} siblings={children} loc={loc} parentId={block.id} />,
             )}
           </ul>
           {loc && block.type === 'goal' && <GoalAdd block={block} loc={loc} />}

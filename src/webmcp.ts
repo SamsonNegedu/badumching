@@ -1542,19 +1542,25 @@ const RAW_SPECS: ToolSpec[] = [
   },
   {
     name: 'add_reward',
-    description: 'Add a reward to a goal: what reaching it brings, with an optional one-line why.',
+    description: 'Add a reward to a goal: what reaching it brings, with an optional one-line why. Give a phase to make it the reward for finishing that phase instead.',
     inputSchema: {
       type: 'object',
-      properties: { goal: { type: 'string' }, title: { type: 'string', description: 'The reward, short.' }, detail: { type: 'string', description: 'One line on why it matters. Optional.' } },
+      properties: {
+        goal: { type: 'string' },
+        title: { type: 'string', description: 'The reward, short.' },
+        detail: { type: 'string', description: 'One line on why it matters. Optional.' },
+        phase: { type: 'string', description: 'A phase, by name or id, whose completion earns it. Optional.' },
+      },
       required: ['goal', 'title'],
     },
-    execute: ({ goal, title, detail }) => {
+    execute: ({ goal, title, detail, phase }) => {
       const g = resolveGoal(str(goal))
       const t = str(title).trim()
       if (!t) throw new ToolError('Give the reward a title.')
       const d = str(detail).trim()
-      useStore.getState().addBlock({ kind: 'list', listId: g.pageId }, esc(t), 'reward', g.id, d ? { detail: d } : {})
-      return `Added reward "${t}" to "${g.label}".`
+      const p = str(phase).trim() ? childOf(g, 'phase', str(phase)) : undefined
+      useStore.getState().addBlock({ kind: 'list', listId: g.pageId }, esc(t), 'reward', g.id, { ...(d ? { detail: d } : {}), ...(p ? { phaseId: p.id } : {}) })
+      return p ? `Added "${t}" as the reward for finishing "${plainText(p.text)}".` : `Added reward "${t}" to "${g.label}".`
     },
   },
   {

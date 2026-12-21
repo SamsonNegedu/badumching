@@ -40,6 +40,8 @@ export interface Block {
   minutes?: number
   /** Images: the picture, a data URL until sync hosts it or a web URL; `text` is the caption. */
   src?: string
+  /** A goal's vision board item: an image (with `src`) or a quote (text). Lives among the goal's children. */
+  vision?: boolean
   /** Tables: cell HTML, row by row. */
   rows?: string[][]
   /** Tables: the first row is a header. */
