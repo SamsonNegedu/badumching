@@ -147,10 +147,10 @@
 | AC-22, AC-25, AC-28 | #17 | src/board.test.ts "board merges" suite |
 | AC-29 | #17 | src/board.test.ts "reads a goal saved before the board existed" |
 | AC-12..AC-20 | #17 | src/webmcp.test.ts reward board tool suites |
-| AC-27 | #PR2 | board reuses Cover (upload, Unsplash, reposition); data-URL pictures on any block are hosted by src/covers.ts (src/covers.test.ts) |
-| AC-2, AC-6, AC-37, AC-49, AC-50, AC-52..AC-55 | #PR2 | observed in the running app at 1280px and 390px: board, empty board with templates, week strip |
-| AC-4 | #PR2 | src/board.test.ts "picks the nearest upcoming target"; observed on the week |
-| AC-5 | #PR2 | observed: board week list "moves you toward"; tag tooltip in src/components/BlockItem.tsx |
-| AC-7 | #PR2 | src/board.test.ts finishedPhases suite |
-| AC-51 | #PR2 | src/components/useTint.ts; amended to one sampled tint |
-| AC-56 | #PR2 | DESIGN.md "The Reward Board Rule" |
+| AC-27 | #18 | board reuses Cover (upload, Unsplash, reposition); data-URL pictures on any block are hosted by src/covers.ts (src/covers.test.ts) |
+| AC-2, AC-6, AC-37, AC-49, AC-50, AC-52..AC-55 | #18 | observed in the running app at 1280px and 390px: board, empty board with templates, week strip |
+| AC-4 | #18 | src/board.test.ts "picks the nearest upcoming target"; observed on the week |
+| AC-5 | #18 | observed: board week list "moves you toward"; tag tooltip in src/components/BlockItem.tsx |
+| AC-7 | #18 | src/board.test.ts finishedPhases suite |
+| AC-51 | #18 | src/components/useTint.ts; amended to one sampled tint |
+| AC-56 | #18 | DESIGN.md "The Reward Board Rule" |
