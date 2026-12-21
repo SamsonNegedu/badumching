@@ -600,6 +600,25 @@ function NewPage() {
   )
 }
 
+/** A time field that keeps what is typed and saves on leaving it, so a half-typed time never resets. */
+function TimeInput({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
+  const [draft, setDraft] = useState(value)
+  const [prev, setPrev] = useState(value)
+  if (value !== prev) {
+    setPrev(value)
+    setDraft(value)
+  }
+  return (
+    <input
+      className="cap-input time"
+      type="time"
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => draft !== value && onCommit(draft)}
+    />
+  )
+}
+
 const PLAN_DAYS: [PlanDay, string][] = [
   ['mon', 'Monday'],
   ['tue', 'Tuesday'],
@@ -625,8 +644,13 @@ export function Sidebar() {
   const currentView = useStore((s) => s.view)
   const setDayHours = useStore((s) => s.setDayHours)
   const setSchedule = useStore((s) => s.setSchedule)
-  // Work hours count only as a full, ordered pair; clearing either clears them.
-  const setWork = (start: string, end: string) => setSchedule({ workHours: start && end && start < end ? { start, end } : undefined })
+  // Typed times stay in the field while half-entered; work hours save once both are a valid pair, and clear only when both are empty.
+  const [work, setWorkDraft] = useState(() => ({ start: settings.workHours?.start ?? '', end: settings.workHours?.end ?? '' }))
+  const setWork = (start: string, end: string) => {
+    setWorkDraft({ start, end })
+    if (start && end && start < end) setSchedule({ workHours: { start, end } })
+    else if (!start && !end) setSchedule({ workHours: undefined })
+  }
   const setDoneToTop = useStore((s) => s.setDoneToTop)
   const setHideMeetingTimes = useStore((s) => s.setHideMeetingTimes)
   const panelRequest = useStore((s) => s.panelRequest)
@@ -952,8 +976,8 @@ export function Sidebar() {
               <input
                 className="cap-input time"
                 type="time"
-                value={settings.workHours?.start ?? ''}
-                onChange={(e) => setWork(e.target.value, settings.workHours?.end ?? '')}
+                value={work.start}
+                onChange={(e) => setWork(e.target.value, work.end)}
               />
             </label>
             <label className="cap-row">
@@ -961,19 +985,14 @@ export function Sidebar() {
               <input
                 className="cap-input time"
                 type="time"
-                value={settings.workHours?.end ?? ''}
-                onChange={(e) => setWork(settings.workHours?.start ?? '', e.target.value)}
+                value={work.end}
+                onChange={(e) => setWork(work.start, e.target.value)}
               />
             </label>
             {PLAN_DAYS.map(([key, label]) => (
               <label key={key} className="cap-row">
                 <span>{label}</span>
-                <input
-                  className="cap-input time"
-                  type="time"
-                  value={goalTimeOn(settings, key) ?? ''}
-                  onChange={(e) => setSchedule({ goalTimes: { ...settings.goalTimes, [key]: e.target.value } })}
-                />
+                <TimeInput value={goalTimeOn(settings, key) ?? ''} onCommit={(v) => setSchedule({ goalTimes: { ...settings.goalTimes, [key]: v } })} />
               </label>
             ))}
             <p className="settings-note">Clear a day's time for no goal time that day. Nothing about goals interrupts work hours.</p>
