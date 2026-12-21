@@ -19,6 +19,7 @@ import type {
   RoutineDay,
   Theme,
   Week,
+  Checkin,
 } from './types'
 import { DAY_KEYS } from './types'
 import { storage } from './storage'
@@ -50,6 +51,7 @@ export interface Focus {
 
 export type View =
   | { name: 'week' }
+  | { name: 'today' }
   | { name: 'list'; listId: string }
   | { name: 'archive'; weekId: string }
   /** The guide: how goals work, and what an agent can be asked for. Reached from Settings; closing returns to `from`. */
@@ -534,6 +536,8 @@ interface Store {
   setGoalsPage(listId: string, on: boolean): void
   /** Hours of work a weekday holds, for the capacity readout; undefined goes back to the default. */
   setDayHours(hours?: number): void
+  /** Record (or wave away) a day's end-of-day check-in. */
+  setCheckin(day: DayKey, checkin: Checkin): void
   /** Weekend hours, goal times and work hours. */
   setSchedule(patch: Partial<Pick<AppData['settings'], 'weekendHours' | 'goalTimes' | 'workHours'>>): void
   /** Settings › Checked off: whether a to-do rises to the top of its list when checked. */
@@ -1029,7 +1033,7 @@ export const useStore = create<Store>((set, get) => {
       update((d) =>
         editRefs(d, refs, (blocks, ids) => {
           const flipped = new Set(blocks.filter((b) => ids.has(b.id) && b.type === 'todo' && b.done !== done).map((b) => b.id))
-          const next = blocks.map((b) => (flipped.has(b.id) ? { ...b, done } : b))
+          const next = blocks.map((b) => (flipped.has(b.id) ? { ...b, done, minDone: undefined } : b))
           return d.settings.doneToTop && flipped.size ? settleDone(next, flipped) : next
         }),
       ),
@@ -1554,6 +1558,8 @@ export const useStore = create<Store>((set, get) => {
         settings: !on && d.settings.goalsPageId === listId ? { ...d.settings, goalsPageId: undefined } : d.settings,
       })),
     setDayHours: (dayHours) => update((d) => ({ ...d, settings: { ...d.settings, dayHours } }), 'day-hours'),
+    setCheckin: (day, checkin) =>
+      update((d) => ({ ...d, week: { ...d.week, checkins: { ...d.week.checkins, [day]: checkin } } }), 'checkin'),
     setSchedule: (patch) => update((d) => ({ ...d, settings: { ...d.settings, ...patch } }), 'schedule'),
     setDoneToTop: (on) => update((d) => ({ ...d, settings: { ...d.settings, doneToTop: on || undefined } })),
     setHideMeetingTimes: (hide) =>

@@ -186,6 +186,7 @@ type IconName =
   | 'chevron'
   | 'book'
   | 'sparkles'
+  | 'sun'
 
 /** 16px stroke icons for the nav; all share one line weight so they read as a set. */
 function Icon({ name, className = 'nav-icon' }: { name: IconName; className?: string }) {
@@ -205,6 +206,13 @@ function Icon({ name, className = 'nav-icon' }: { name: IconName; className?: st
         <svg {...shared}>
           <path d="M8 1.5a.5.5 0 0 1 .5.5c0 3 2.5 5.5 5.5 5.5a.5.5 0 0 1 0 1c-3 0-5.5 2.5-5.5 5.5a.5.5 0 0 1-1 0c0-3-2.5-5.5-5.5-5.5a.5.5 0 0 1 0-1c3 0 5.5-2.5 5.5-5.5a.5.5 0 0 1 .5-.5z" fill="currentColor" stroke="none" />
           <path d="M12 2.5a.3.3 0 0 1 .3.3c0 1 .8 1.8 1.8 1.8a.3.3 0 0 1 0 .6c-1 0-1.8.8-1.8 1.8a.3.3 0 0 1-.6 0c0-1-.8-1.8-1.8-1.8a.3.3 0 0 1 0-.6c1 0 1.8-.8 1.8-1.8a.3.3 0 0 1 .3-.3z" fill="currentColor" stroke="none" opacity=".8" />
+        </svg>
+      )
+    case 'sun':
+      return (
+        <svg {...shared}>
+          <circle cx="8" cy="8" r="3" />
+          <path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1" />
         </svg>
       )
     case 'week':
@@ -717,6 +725,10 @@ export function Sidebar() {
       >
       <div className="sidebar-menu-inner">
       <nav className="nav">
+        <NavItem view={{ name: 'today' }}>
+          <Icon name="sun" />
+          <span className="nav-text">Today</span>
+        </NavItem>
         <NavItem view={{ name: 'week' }} dropLoc={{ kind: 'day', day: 'notes' }}>
           <Icon name="week" />
           <span className="nav-text">This Week</span>

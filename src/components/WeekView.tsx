@@ -218,7 +218,7 @@ export function WeekView() {
 }
 
 /** The nearest goal, calm: its cover, one reward, days left. Tap opens its board. */
-function GoalStrip() {
+export function GoalStrip() {
   const data = useStore((s) => s.data)
   const setView = useStore((s) => s.setView)
   const b = activeGoal(data, toISODate(new Date()))

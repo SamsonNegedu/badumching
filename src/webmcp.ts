@@ -35,7 +35,9 @@ import { canHoldCalendar, holdsCalendar } from './months'
 import { formatEstimate, parseEstimate, planForward, planWorkback, prevWorkingDay, workingDaysBetween, type PlannedTask, type WorkbackCard } from './workback'
 import { plainText } from './text'
 import { DEFAULT_DAY_HOURS, blockMinutes, dayLoad, formatLoad, formatMinutes, parseMinutes, totalMinutes } from './capacity'
-import { budgetsOverRoom, goalBoard, goalForecast, weekSteps } from './board'
+import { openEntry as openEntryAt, journalLine } from './journal'
+import { activeGoal, budgetsOverRoom, goalBoard, goalForecast, weekSteps } from './board'
+import { checkinDue, clockOf, dayKeyOf, dayShare, goalHabits, goalNotes } from './daily'
 import { goalTimeOn, inWorkHours, type PlanDay } from './schedule'
 import { dayCapacity, nextDayWithRoom as nextDayWithRoomFor } from './capacity'
 import { describeBalance, goalBalance, goalById, goals as goalsOf, goalsPages, goalStats, readout, weekAlignment, weekLinks, type Goal } from './goals'
@@ -155,16 +157,9 @@ function isIsoDate(v: string): boolean {
 
 /** The journal's entry for a day, started from the page's template when there is none yet. */
 function openEntry(listId: string, day: string): Loc {
-  const entries = () => useStore.getState().data.lists.find((l) => l.id === listId)?.entries ?? []
-  let entry = entries().find((e) => e.date === day)
-  if (!entry) {
-    const { addJournalEntry, updateEntryDate } = useStore.getState()
-    addJournalEntry(listId)
-    entry = entries()[0]
-    if (entry && entry.date !== day) updateEntryDate(listId, entry.id, day)
-  }
-  if (!entry) throw new ToolError(`Couldn't open the ${day} entry.`)
-  return { kind: 'entry', listId, entryId: entry.id }
+  const loc = openEntryAt(listId, day)
+  if (!loc) throw new ToolError(`Couldn't open the ${day} entry.`)
+  return loc
 }
 
 function placeNames(): string {
@@ -1501,6 +1496,9 @@ const RAW_SPECS: ToolSpec[] = [
       for (const p of b.phases) lines.push(`  ${p.complete ? '✓' : p.id === b.current ? '→' : '·'} ${p.name}: ${p.done} of ${p.total} done (id ${shortId(p.id)})`)
       const links = weekLinks(data.week, g.id)
       lines.push(links.length ? `This week: ${links.map((l) => `${DAY_LABEL[l.day]} ${describe(l.block).replace(/ \[goal:[^\]]*\]$/, '')}`).join('; ')}` : 'Nothing on this week for it.')
+      for (const h of goalHabits(data, g.id)) lines.push(`Habit: ${h.name}, ${h.done} of ${h.total} this week.`)
+      const notes = goalNotes(data, g.id)
+      if (notes.length) lines.push(`Recent notes: ${notes.map((n) => `${n.date} "${n.text}"`).join('; ')}`)
       return lines.join('\n')
     },
   },
@@ -1861,6 +1859,86 @@ const RAW_SPECS: ToolSpec[] = [
         return gt && inWorkHours(useStore.getState().data.settings, k, gt)
       })
       return `Set ${out.join('; ')}.${clash.length ? ` Note: the goal time falls inside work hours on ${clash.join(', ')}.` : ''}`
+    },
+  },
+  {
+    name: 'get_today',
+    description:
+      "Today in one read: today's items with their goal and the reward each moves toward, steps' smallest versions, the nearest goal and its days left, and whether today's check-in is due or done.",
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: () => {
+      const { data } = useStore.getState()
+      const now = new Date()
+      const day = dayKeyOf(now)
+      const lines = [`Today (${DAY_LABEL[day]}):`]
+      const items = data.week.days[day] ?? []
+      if (!items.length) lines.push('  Nothing planned.')
+      for (const b of items) {
+        const g = goalById(data, b.goalId)
+        const reward = g?.block.children?.find((c) => c.type === 'reward')
+        lines.push(`  ${describe(b)}${b.min ? ` (smallest version: ${b.min})` : ''}${reward ? ` → ${plain(reward.text)}` : ''} (id ${shortId(b.id)})`)
+      }
+      const a = activeGoal(data, todayISO())
+      if (a) lines.push(`Nearest goal: ${a.name}${a.daysLeft !== undefined ? `, ${a.daysLeft} days left` : ''}.`)
+      const c = data.week.checkins?.[day]
+      lines.push(c?.mood ? `Checked in: ${c.mood}.` : checkinDue(data.settings, day, clockOf(now)) ? 'Check-in is due: ask how today went, then check_in.' : 'Check-in is not due yet.')
+      return lines.join('\n')
+    },
+  },
+  {
+    name: 'set_step_min',
+    description: 'Give a step its smallest version that still counts ("5 flashcards"), or "none" to clear it. Ticking the smallest version counts the step as done.',
+    inputSchema: {
+      type: 'object',
+      properties: { item: { type: 'string' }, where: { type: 'string' }, min: { type: 'string' } },
+      required: ['item', 'min'],
+    },
+    execute: ({ item, where, min }) => {
+      const f = findItem(str(item), str(where) || undefined)
+      if (f.block.type !== 'todo') throw new ToolError('Only a to-do can have a smallest version.')
+      const m = str(min).trim()
+      if (!m) throw new ToolError('Say the smallest version, or "none".')
+      const clear = m.toLowerCase() === 'none'
+      useStore.getState().updateBlock(f.ref.loc, f.ref.id, { min: clear ? undefined : m }, f.ref.parentId)
+      return clear ? `"${plain(f.block.text)}" has no smallest version now.` : `"${plain(f.block.text)}" can also be done as: ${m}.`
+    },
+  },
+  {
+    name: 'check_in',
+    description:
+      'Record how a day went: great, ok, or rough, with an optional line for the journal (linked to the nearest goal). On a rough day it returns what could move: the open goal step and the next day with room, or its smallest version. Ask the person first; never guess the mood.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        mood: { type: 'string', enum: ['great', 'ok', 'rough'] },
+        note: { type: 'string', description: 'A line for the journal. Optional.' },
+        day: { type: 'string', description: 'Monday…Friday or Weekend; defaults to today.' },
+      },
+      required: ['mood'],
+    },
+    execute: ({ mood, note, day }) => {
+      const m = str(mood).trim().toLowerCase()
+      if (m !== 'great' && m !== 'ok' && m !== 'rough') throw new ToolError('mood must be great, ok, or rough.')
+      const q = str(day).trim().toLowerCase()
+      const key = (q ? DAY_BY_NAME[q] : dayKeyOf(new Date())) as DayKey | undefined
+      if (!key || key === 'notes') throw new ToolError('day must be Monday…Friday or Weekend.')
+      const store = useStore.getState()
+      store.setCheckin(key, { mood: m })
+      const { data } = useStore.getState()
+      const a = activeGoal(data, todayISO())
+      const lines = [`Checked in for ${DAY_LABEL[key]}: ${m}.`]
+      const text = str(note).trim()
+      if (text) lines.push(journalLine(text, a?.id) ? `Wrote "${text}" in the journal${a ? `, linked to ${a.name}` : ''}.` : 'There is no journal page for the note (create_page can make one).')
+      if (a) lines.push(`Today moved ${a.name} ${dayShare(data, a.id, key)}% along.`)
+      if (m === 'rough' && a) {
+        const open = (data.week.days[key] ?? []).find((b) => b.type === 'todo' && !b.done && b.goalId === a.id)
+        if (open) {
+          const to = nextDayWithRoomFor(data.week, data.settings, key, open.minutes ?? 0)
+          lines.push(`Offer: move "${plain(open.text)}" to ${to ? DAY_LABEL[to] : 'Notes'} (move_item)${open.min ? `, or do its smallest version: ${open.min}` : ''}.`)
+        }
+      }
+      return lines.join('\n')
     },
   },
   {
@@ -2592,15 +2670,21 @@ const RAW_SPECS: ToolSpec[] = [
       properties: {
         page: { type: 'string', description: 'The journal page. Optional when there is only one.' },
         date: { type: 'string', description: 'Entry date as YYYY-MM-DD. Defaults to today.' },
+        line: { type: 'string', description: 'A line to write in the entry. Optional.' },
+        goal: { type: 'string', description: 'A goal the line is about; it then shows among that goal\'s reflections. Optional.' },
       },
     },
-    execute: ({ page, date }) => {
+    execute: ({ page, date, line, goal }) => {
       const list = pageByName(str(page), 'journal')
       const d = str(date).trim() || toISODate(new Date())
       if (!isIsoDate(d)) throw new ToolError('date must be written as YYYY-MM-DD.')
-      if ((list.entries ?? []).some((e) => e.date === d)) return `${list.name} already has an entry for ${d}; add_items writes into it.`
-      openEntry(list.id, d)
-      return `Started the ${d} entry in ${list.name}.`
+      const g = str(goal).trim() ? resolveGoal(str(goal)) : undefined
+      const text = str(line).trim()
+      const had = (list.entries ?? []).some((e) => e.date === d)
+      const loc = openEntry(list.id, d)
+      if (text) useStore.getState().addBlock(loc, esc(text), 'text', undefined, g ? { goalId: g.id } : {})
+      if (had && !text) return `${list.name} already has an entry for ${d}; add_items writes into it.`
+      return `${had ? 'Wrote in' : 'Started'} the ${d} entry in ${list.name}${text ? ` with "${text}"` : ''}${g ? `, linked to "${g.label}"` : ''}.`
     },
   },
   {

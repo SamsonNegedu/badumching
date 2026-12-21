@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The tools reach for the browser in a few places; none of that is under test here.
 vi.hoisted(() => {
@@ -398,5 +398,40 @@ describe('time and capacity tools', () => {
     expect(await call('set_goal_time', { days: 'friday', time: '12:00' })).toMatch(/inside work hours on fri/)
     await call('set_goal_time', { days: 'weekend', time: 'none' })
     expect(data().settings.goalTimes).toMatchObject({ mon: '18:30', fri: '12:00', weekend: '' })
+  })
+})
+
+describe('daily tools', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 22, 19, 0)) // Tuesday evening
+    useStore.getState().addList('Goals', 'doc', { goals: true, items: [{ id: 'g1', type: 'goal', text: 'Pass B1', target: '2027-03-01', children: [{ id: 'rw', type: 'reward', text: 'Move to Berlin' }] } as Block] })
+  })
+  afterEach(() => vi.useRealTimers())
+  // AC-33, AC-36
+  it('get_today shows today with rewards, smallest versions and the check-in', async () => {
+    await call('add_items', { items: [{ text: 'Flashcards', where: 'today', goal: 'Pass B1' }] })
+    const id = data().week.days.tue[0].id
+    expect(await call('set_step_min', { item: id, min: '5 cards' })).toMatch(/also be done as: 5 cards/)
+    const out = await call('get_today')
+    expect(out).toMatch(/Flashcards.*smallest version: 5 cards.*→ Move to Berlin/)
+    expect(out).toMatch(/Check-in is due/)
+  })
+  // AC-40, AC-43
+  it('check_in records the mood, journals the note, and offers to move a step on a rough day', async () => {
+    useStore.getState().addList('Journal', 'journal')
+    await call('add_items', { items: [{ text: 'Mock paper', where: 'today', goal: 'Pass B1', estimate: '1h' }] })
+    const out = await call('check_in', { mood: 'rough', note: 'Too tired' })
+    expect(data().week.checkins?.tue).toEqual({ mood: 'rough' })
+    expect(out).toMatch(/Wrote "Too tired" in the journal, linked to Pass B1/)
+    expect(out).toMatch(/Offer: move "Mock paper" to Wednesday/)
+    const j = data().lists.find((l) => l.kind === 'journal')!
+    expect(j.entries![0].blocks.some((b) => b.goalId === 'g1')).toBe(true)
+  })
+  // AC-97
+  it('a journal line can be linked to a goal and shows on its board read', async () => {
+    useStore.getState().addList('Journal', 'journal')
+    await call('add_journal_entry', { line: 'Ordered coffee in German', goal: 'Pass B1' })
+    expect(await call('get_goal_board', { goal: 'Pass B1' })).toMatch(/Recent notes: 2026-12-22 "Ordered coffee in German"/)
   })
 })
