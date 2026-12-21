@@ -5,6 +5,7 @@ import App from './App'
 import { storage } from './storage'
 import { migrate, rolloverIfNeeded } from './week'
 import { defaultData, useStore } from './store'
+import { pathToView, startRouting } from './route'
 import { startSync } from './sync'
 
 declare global {
@@ -65,7 +66,11 @@ async function retirePWA() {
 async function boot() {
   const stored = await storage.load()
   const data = rolloverIfNeeded(migrate(stored ?? defaultData()))
-  useStore.setState({ data })
+  // The address names the view to open; one that names nothing here falls back to the week.
+  const view = pathToView(location.pathname, data)
+  useStore.setState({ data, ...(view ? { view } : {}) })
+  if (!view) history.replaceState(history.state, '', '/' + location.search + location.hash)
+  startRouting()
   void storage.save(data)
   // With Supabase configured and a signed-in user, keep this document in sync from here on.
   startSync()

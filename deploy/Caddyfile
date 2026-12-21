@@ -7,8 +7,8 @@
 	@assets path /assets/*
 	header @assets Cache-Control "public, max-age=31536000, immutable"
 
-	# The page and the service worker must always be fresh.
-	@fresh path / /index.html /sw.js
+	# The page (at any app address) and the service worker must always be fresh.
+	@fresh not path /assets/*
 	header @fresh Cache-Control "no-cache"
 
 	# Single-page app: unknown paths serve index.html.
