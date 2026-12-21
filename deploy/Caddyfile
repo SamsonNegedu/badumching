@@ -1,5 +1,5 @@
-# SITE_ADDRESS is your domain (Caddy gets HTTPS for it automatically), or :80 behind another proxy.
-{$SITE_ADDRESS::80} {
+# SITE_ADDRESS is your domain (Caddy gets HTTPS for it automatically), or a port such as :8080 behind a tunnel or proxy.
+{$SITE_ADDRESS::8080} {
 	root * /srv
 	encode zstd gzip
 

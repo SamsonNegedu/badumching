@@ -1,0 +1,11 @@
+# Build the image from this checkout instead of pulling it (Supabase values from .env.local or the shell):
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+services:
+  badumching:
+    build:
+      context: .
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
+    pull_policy: never
+    ports: ["8080:8080"]

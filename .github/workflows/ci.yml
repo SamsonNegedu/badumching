@@ -1,0 +1,103 @@
+name: ci
+# PRs: checks, then build and smoke-test the arm64 image. main: push :sha-<short>, smoke-test it, promote it to
+# :latest once every job is green, then trigger the Selfhostly deploy hook. Tags vX.Y.Z also publish :X.Y.Z and
+# :X.Y, so a version can be pinned for a rollback.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npm run lint
+      - run: npx vitest run src
+      - run: npm run build
+
+  image:
+    runs-on: ubuntu-24.04-arm # the image is arm64 only, so build and smoke-test it natively
+    outputs:
+      image: ${{ steps.ref.outputs.image }}
+      tag: ${{ steps.ref.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - id: ref
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "push=${{ github.event_name == 'push' }}" >> "$GITHUB_OUTPUT"
+      - if: steps.ref.outputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.ref.outputs.image }}
+          tags: |
+            type=raw,value=${{ steps.ref.outputs.tag }}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/arm64
+          push: ${{ steps.ref.outputs.push == 'true' }}
+          load: ${{ steps.ref.outputs.push != 'true' }}
+          tags: ${{ steps.ref.outputs.push == 'true' && steps.meta.outputs.tags || 'badumching:smoke' }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Public values only; set them as repository variables. Unset builds the app without sync.
+          build-args: |
+            VITE_SUPABASE_URL=${{ vars.VITE_SUPABASE_URL }}
+            VITE_SUPABASE_PUBLISHABLE_KEY=${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          cache-from: type=gha,scope=badumching
+          cache-to: type=gha,mode=max,scope=badumching
+      - name: Smoke-test the image
+        run: |
+          if [ "${{ steps.ref.outputs.push }}" = true ]; then img="${{ steps.ref.outputs.image }}:${{ steps.ref.outputs.tag }}"; else img=badumching:smoke; fi
+          bash scripts/docker-smoke.sh "$img"
+
+  # Only main moves latest, and only after every job passed, so latest is always a tested build.
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: [checks, image]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Promote the tested image
+        run: docker buildx imagetools create --tag "${{ needs.image.outputs.image }}:latest" "${{ needs.image.outputs.image }}:${{ needs.image.outputs.tag }}"
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && vars.SELFHOSTLY_URL != ''
+    needs: [publish]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger the Selfhostly deploy hook
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-delay 5 \
+            -X POST "${{ vars.SELFHOSTLY_URL }}/api/apps/${{ vars.SELFHOSTLY_APP_ID }}/deploy-trigger?node_id=${{ vars.SELFHOSTLY_NODE_ID }}" \
+            -H "Authorization: Bearer ${{ secrets.SELFHOSTLY_DEPLOY_TOKEN }}"

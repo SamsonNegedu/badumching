@@ -3,6 +3,7 @@
     "core@harness": true,
     "sdlc@harness": true,
     "stack-react@harness": true,
-    "stack-postgres@harness": true
+    "stack-postgres@harness": true,
+    "deploy-selfhostly@harness": true
   }
 }

@@ -1,5 +1,15 @@
+# Not needed to build the image; a change to any of these must not bust a layer.
 node_modules
 dist
 .git
+.github
 .claude
+.agents
+.playwright-mcp
 .env*
+docs
+supabase
+scripts
+compose*.yaml
+README.md
+**/*.test.ts

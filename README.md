@@ -4,7 +4,20 @@ This is an app designed to help me with my weekly productivity, calendaring, gan
 
 ## Self-hosting
 
-The app is static files plus an optional Supabase project. To run it on your own server:
+The app is static files plus an optional Supabase project, served by Caddy from a small arm64 image that CI builds,
+smoke-tests and publishes to `ghcr.io/samsonnegedu/badumching`.
+
+**On Selfhostly (recommended).** CI deploys every green push to `main`:
+
+1. Make the `badumching` package public on GitHub, or `docker login ghcr.io` on the server.
+2. In Selfhostly, create an app from `compose.yaml` and route its `badumching` service (port 8080) through a tunnel.
+3. Create a deploy hook for the app. In the GitHub repo, add variables `SELFHOSTLY_URL`, `SELFHOSTLY_APP_ID`,
+   `SELFHOSTLY_NODE_ID` and the secret `SELFHOSTLY_DEPLOY_TOKEN`.
+4. For sync, add variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`; they are baked into the image.
+
+Roll back by setting `IMAGE_TAG` to an earlier `sha-<commit>` or `X.Y.Z` tag in the app's environment.
+
+**On any Docker host.**
 
 ```sh
 docker build -t badumching \
@@ -14,11 +27,12 @@ docker run -d -p 80:80 -p 443:443 -e SITE_ADDRESS=planner.example.com \
   -v caddy_data:/data badumching
 ```
 
-- `SITE_ADDRESS` is your domain; Caddy fetches its HTTPS certificate on first start (ports 80 and 443 must reach the server). Behind another proxy that handles HTTPS, leave it unset and map port 80 only.
-- HTTPS is required for installing the app, offline use and notifications.
+- `SITE_ADDRESS` is your domain; Caddy fetches its HTTPS certificate on first start (ports 80 and 443 must reach the server). Behind a proxy or tunnel that handles HTTPS, leave it unset and map port 8080.
+- HTTPS is required for installing the app and for notifications.
 - The Supabase values are baked in at build time: rebuild after changing them. Leave both out to run without sync.
 - In Supabase, add your site's URL under Authentication → URL Configuration (Site URL and Redirect URLs) so sign-in links return to it.
-- `deploy/Caddyfile` sends every path to `index.html`, caches hashed assets for a year, and never caches the page or the service worker.
+- `deploy/Caddyfile` sends every path to `index.html`, caches hashed assets for a year, and never caches the page.
+- `scripts/docker-smoke.sh <image>` checks a built image the way CI does.
 
 ## Sync with Supabase (optional)
 

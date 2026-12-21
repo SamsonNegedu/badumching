@@ -54,6 +54,14 @@ Run from the repo root unless noted. Touched-files forms preferred.
 - PR screenshots host: `pr-assets` orphan branch
 - CI on PRs: no (local full CI is the gate)
 
+## Deploy
+
+- Target: Selfhostly (plugin `deploy-selfhostly`, skill `selfhostly`)
+- Image: `ghcr.io/samsonnegedu/badumching`, platform `linux/arm64`, Caddy serving `dist` as uid 65532 on :8080
+- CI: `.github/workflows/ci.yml` (checks, image + smoke, publish `latest`, deploy hook)
+- Smoke: `scripts/docker-smoke.sh <image>`
+- Selfhostly: repo variables `SELFHOSTLY_URL`, `SELFHOSTLY_APP_ID`, `SELFHOSTLY_NODE_ID`; secret `SELFHOSTLY_DEPLOY_TOKEN`; build variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
+
 ## Project skills
 
 - impeccable: design and UI work under DESIGN.md / PRODUCT.md

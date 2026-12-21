@@ -1,0 +1,29 @@
+# What Selfhostly runs: it pulls the image CI built and tested, it never builds. Publishes no port; route the
+# service through Selfhostly's tunnel. To build from this checkout instead:
+#   docker compose -f compose.yaml -f compose.build.yaml up -d --build
+services:
+  badumching:
+    image: ghcr.io/samsonnegedu/badumching:${IMAGE_TAG:-latest}
+    pull_policy: always
+    restart: unless-stopped
+    networks: [internal]
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 10s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+networks:
+  internal: {}
+
+volumes:
+  caddy-data: {}
+  caddy-config: {}
