@@ -40,6 +40,9 @@ Out of the box everything lives in this browser's localStorage. To keep the plan
 
 1. Create a Supabase project and run `supabase/schema.sql` in its SQL editor. It makes one `planners` table (one JSON document per user, row-level security on) and turns on Realtime for it. Then run `supabase/storage.sql`, which makes the `covers` bucket where uploaded cover images live (each user writes only inside their own folder; images are readable by link).
 2. Enable the Email provider under Authentication → Providers (magic links are on by default).
+   - Under Authentication → URL Configuration, set Site URL to your site (e.g. `https://plan.example.com`) and add it and `http://localhost:5174` to Redirect URLs. No `/**` needed: sign-in links return to the bare origin.
+   - Optional: paste `supabase/magic-link.html` into Authentication → Emails → Templates → Magic Link so the email also carries a code to type (handy when the link opens in another browser).
+   - Supabase's built-in mailer only sends to project team members, a few per hour. For other users, set custom SMTP under Authentication → Emails.
 3. Copy `.env.example` to `.env.local` and paste the project URL and publishable key from Project Settings → API Keys (an older project's anon key works too, as `VITE_SUPABASE_ANON_KEY`). Keep the secret key out of any `VITE_` variable. Restart `npm run dev`.
 4. In the app, open **Sync** at the bottom of the sidebar and enter your email. The link it sends signs you in.
 
