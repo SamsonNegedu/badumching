@@ -54,6 +54,8 @@ export type View =
   | { name: 'archive'; weekId: string }
   /** The guide: how goals work, and what an agent can be asked for. Reached from Settings; closing returns to `from`. */
   | { name: 'guide'; from?: View }
+  /** One goal's reward board. */
+  | { name: 'goal'; goalId: string }
 
 /** A request, from a tool, to open the Settings drawer or one of its connection panels; the sidebar clears it once opened. */
 export type PanelRequest = 'settings' | 'calendar' | 'sync' | 'voice'
@@ -1099,14 +1101,18 @@ export const useStore = create<Store>((set, get) => {
     indentBlock: (loc, id, parentId) =>
       editBlocks(loc, parentId, (blocks) => {
         const i = blocks.findIndex((b) => b.id === id)
-        if (i <= 0) return blocks
-        const prev = blocks[i - 1]
+        // A goal's rewards and phases are hidden from lists, so they are never a new parent.
+        let p = i - 1
+        while (p >= 0 && (blocks[p].type === 'reward' || blocks[p].type === 'phase')) p--
+        if (i <= 0 || p < 0) return blocks
+        const prev = blocks[p]
         // Nested under a goal, the block serves it.
         const child = prev.type === 'goal' && !blocks[i].goalId ? { ...blocks[i], goalId: prev.id } : blocks[i]
         return [
-          ...blocks.slice(0, i - 1),
+          ...blocks.slice(0, p),
           // Expand the new parent so the indented block stays visible.
           { ...prev, collapsed: undefined, children: [...(prev.children ?? []), child] },
+          ...blocks.slice(p + 1, i),
           ...blocks.slice(i + 1),
         ]
       }),

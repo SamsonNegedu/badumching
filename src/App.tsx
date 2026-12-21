@@ -5,6 +5,8 @@ import { WeekView } from './components/WeekView'
 import { ListView } from './components/ListView'
 import { ArchiveView } from './components/ArchiveView'
 import { WeekCelebration } from './components/WeekCelebration'
+import { finishedPhases } from './board'
+import { CELEBRATION_EVENT, THEMES } from './celebration'
 import { ReviewView } from './components/ReviewView'
 import { CommandPalette } from './components/CommandPalette'
 import { FormatToolbar } from './components/FormatToolbar'
@@ -15,6 +17,7 @@ import { Toast } from './components/Toast'
 import { HandoffSheet } from './components/Handoff'
 import { signInLinkError } from './supabase'
 import { GuideView } from './components/GuideView'
+import { GoalBoardView } from './components/GoalBoardView'
 import { Assistant } from './components/Assistant'
 import { importWeekMeetings } from './calendar'
 import { hasHeavyImages, slimEmbedded } from './covers'
@@ -194,6 +197,7 @@ export default function App() {
         {view.name === 'list' && <ListView key={view.listId} listId={view.listId} />}
         {view.name === 'archive' && <ArchiveView key={view.weekId} weekId={view.weekId} />}
         {view.name === 'guide' && <GuideView />}
+        {view.name === 'goal' && <GoalBoardView key={view.goalId} goalId={view.goalId} />}
       </main>
       <FormatToolbar />
       <SelectionBar />
@@ -202,9 +206,26 @@ export default function App() {
       <Toast />
       <HandoffSheet />
       <WeekCelebration />
+      <PhaseCelebration />
       <CommandPalette />
       <WebMcpTools />
       <Assistant />
     </div>
   )
+}
+
+/** Finishing a goal's phase anywhere (week, page or board) earns the week's celebration. */
+function PhaseCelebration() {
+  useEffect(
+    () =>
+      useStore.subscribe((s, prev) => {
+        if (s.data === prev.data) return
+        const done = finishedPhases(prev.data, s.data)[0]
+        if (!done) return
+        const seed = Math.floor(Date.parse(`${s.data.week.start}T12:00:00Z`) / 604800000)
+        window.dispatchEvent(new CustomEvent(CELEBRATION_EVENT, { detail: { done: done.total, start: s.data.week.start, theme: seed % THEMES.length, seed } }))
+      }),
+    [],
+  )
+  return null
 }

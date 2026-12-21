@@ -1,0 +1,182 @@
+import type { CSSProperties } from 'react'
+import { useStore, newBlock, type Loc } from '../store'
+import { cssUrl, goalBoard, parentOf, STARTERS } from '../board'
+import { goalById, goalHue, weekLinks } from '../goals'
+import { plainText } from '../text'
+import { toISODate } from '../week'
+import { PHOTO, optimizeImage } from '../images'
+import type { Block, DayKey } from '../types'
+import { Cover } from './Cover'
+import { useTint } from './useTint'
+
+const DAY_SHORT: Record<DayKey, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', weekend: 'Weekend', notes: 'Notes' }
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+export function GoalBoardView({ goalId }: { goalId: string }) {
+  const data = useStore((s) => s.data)
+  const { updateBlock, addBlock, deleteBlock, insertBlocks, setView } = useStore.getState()
+  const goal = goalById(data, goalId)
+  const today = toISODate(new Date())
+  const board = goal ? goalBoard(data, goalId, today) : undefined
+  const tint = useTint(board?.cover)
+
+  if (!goal || !board) {
+    return (
+      <div className="view goal-board">
+        <div className="gb-empty">
+          <h2>That goal is gone</h2>
+          <button className="ghost-btn" onClick={() => setView({ name: 'week' })}>Back to the week</button>
+        </div>
+      </div>
+    )
+  }
+
+  const loc: Loc = { kind: 'list', listId: goal.pageId }
+  const page = data.lists.find((l) => l.id === goal.pageId)
+  const goalParent = parentOf(page?.items ?? [], goal.id)
+  const setGoal = (patch: Partial<Block>) => updateBlock(loc, goal.id, patch, goalParent)
+  const setKid = (id: string, patch: Partial<Block>) => updateBlock(loc, id, patch, goal.id)
+  const kids = goal.block.children ?? []
+  const rewardBlocks = kids.filter((b) => b.type === 'reward')
+  const links = weekLinks(data.week, goal.id)
+  const firstReward = board.rewards[0]?.title
+  const style = { '--goal': goalHue(goal.block), ...(tint ? { '--tint': tint } : {}) } as CSSProperties
+  const compact = !board.phases.length
+
+  const pickImage = (id: string) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = 'image/*'
+    input.onchange = async () => {
+      const f = input.files?.[0]
+      if (f) setKid(id, { src: await optimizeImage(f, PHOTO) })
+    }
+    input.click()
+  }
+  const tick = (b: Block, day: DayKey, parent?: string) => updateBlock({ kind: 'day', day }, b.id, { done: !b.done }, parent)
+  const starter = (key: keyof typeof STARTERS) =>
+    insertBlocks(loc, undefined, STARTERS[key].map((name) => newBlock('phase', esc(name))), goal.id, false)
+
+  return (
+    <div className={'view goal-board' + (compact ? ' compact' : '')} style={style}>
+      <Cover
+        cover={board.cover}
+        pos={goal.block.pos ?? 50}
+        searchHint={goal.name}
+        onCover={(cover) => setGoal({ src: cover })}
+        onPos={(pos) => setGoal({ pos })}
+        onHide={() => setGoal({ src: undefined })}
+      />
+      <header className="gb-head">
+        <div>
+          <button className="gb-back" onClick={() => setView({ name: 'list', listId: goal.pageId })}>{goal.page}</button>
+          <h1 className="view-title">{goal.name}</h1>
+          <textarea
+            id="gb-why"
+            rows={2}
+            className="gb-why"
+            aria-label="Why this matters to you"
+            placeholder="Why this matters to you"
+            defaultValue={goal.block.detail ?? ''}
+            onBlur={(e) => setGoal({ detail: e.target.value.trim() || undefined })}
+          />
+        </div>
+        <div className="gb-count">
+          {board.daysLeft !== undefined ? (
+            <>
+              <span className="gb-num">{Math.abs(board.daysLeft)}</span>
+              <span>{board.daysLeft >= 0 ? 'days to go' : 'days past'}</span>
+            </>
+          ) : (
+            <span>No date yet</span>
+          )}
+          <label className="gb-date">
+            Target
+            <input id="gb-target" type="date" value={board.target ?? ''} onChange={(e) => setGoal({ target: e.target.value || undefined })} />
+          </label>
+        </div>
+      </header>
+
+      <section className="gb-wash">
+        <div className="gb-rewards">
+          {rewardBlocks.map((r) => (
+            <article key={r.id} className={'gb-reward' + (r.src ? '' : ' tint')}>
+              <button className="gb-pic" aria-label={r.src ? 'Change picture' : 'Add a picture'} style={r.src ? { backgroundImage: cssUrl(r.src) } : undefined} onClick={() => pickImage(r.id)}>
+                {!r.src && 'Add a picture'}
+              </button>
+              <input key={r.text} aria-label="Reward" className="gb-rt" defaultValue={plainText(r.text)} onBlur={(e) => setKid(r.id, { text: esc(e.target.value.trim()) })} />
+              <input key={r.detail} aria-label="Why it matters" className="gb-rd" placeholder="Why it matters" defaultValue={r.detail ?? ''} onBlur={(e) => setKid(r.id, { detail: e.target.value.trim() || undefined })} />
+              <button className="gb-x" aria-label="Remove reward" onClick={() => deleteBlock(loc, r.id, goal.id)}>×</button>
+            </article>
+          ))}
+          <button className="gb-add-reward" onClick={() => addBlock(loc, 'New reward', 'reward', goal.id)}>+ Add a reward</button>
+        </div>
+
+        {board.phases.length > 0 ? (
+          <>
+            <div className="gb-label">The path</div>
+            <ol className="gb-route">
+              {board.phases.map((p) => (
+                <li key={p.id} className={p.complete ? 'done' : p.id === board.current ? 'here' : ''} style={{ '--fill': `${p.total ? (p.done / p.total) * 100 : 0}%` } as CSSProperties}>
+                  <span className="gb-dot" aria-hidden="true" />
+                  <input
+                    key={p.name}
+                    aria-label="Phase"
+                    defaultValue={p.name}
+                    onBlur={(e) => {
+                      const v = e.target.value.trim()
+                      if (v) setKid(p.id, { text: esc(v) })
+                      else e.target.value = p.name
+                    }}
+                  />
+                  <span className="gb-prog">{p.done} of {p.total} done</span>
+                  {p.id === board.current && <span className="gb-you">You are here</span>}
+                </li>
+              ))}
+            </ol>
+            <button className="ghost-btn" onClick={() => addBlock(loc, 'New phase', 'phase', goal.id)}>+ Add a phase</button>
+          </>
+        ) : (
+          <div className="gb-empty">
+            <h3>No phases yet</h3>
+            <p>A small goal needs none. For a bigger one, break the way there into stages, or start from a template.</p>
+            <div className="gb-tpls">
+              {(Object.keys(STARTERS) as (keyof typeof STARTERS)[]).map((k) => (
+                <button key={k} className="ghost-btn" onClick={() => starter(k)}>{k}</button>
+              ))}
+              <button className="ghost-btn" onClick={() => addBlock(loc, 'New phase', 'phase', goal.id)}>Blank phase</button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="gb-week">
+        <div className="gb-label">This week for this goal</div>
+        {links.length ? (
+          <ul className="todos">
+            {links.map((l) => (
+              <li key={l.block.id} className={'gb-step' + (l.block.done ? ' done' : '')}>
+                {l.block.type === 'todo' && (
+                  <button
+                    className={'check' + (l.block.done ? ' on' : '')}
+                    aria-label={l.block.done ? 'Mark not done' : 'Mark done'}
+                    onClick={() => tick(l.block, l.day, l.parentId)}
+                  />
+                )}
+                <span>
+                  {plainText(l.block.text)}
+                  <em>
+                    {DAY_SHORT[l.day]}
+                    {firstReward ? ` · moves you toward: ${firstReward}` : ''}
+                  </em>
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="gb-quiet">Nothing on the week for this goal yet. Link an item to it, or ask the assistant to propose this week's steps.</p>
+        )}
+      </section>
+    </div>
+  )
+}

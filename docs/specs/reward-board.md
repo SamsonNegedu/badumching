@@ -9,7 +9,7 @@
 - AC-2: Board view of a goal: cover picture, rewards, countdown, phase progress, "you are here".
 - AC-3: Phase progress = done / total of the goal's linked items in that phase; no manual bars.
 - AC-4: Week header gets a slim strip: the active goal's cover, top reward, days left. Tap opens the board.
-- AC-5: Each linked item shows the reward it serves on hover/tap ("moves you toward: …").
+- AC-5: Each linked item shows its goal's top reward: as the goal tag's tooltip on the week, and as a visible line on the board's week list ("moves you toward: …").
 - AC-6: Any number of goals, user-created; no presets. Optional starter templates (exam, cert, degree) only fill blanks.
 - AC-7: Ticking the last item of a phase fires the existing celebration (src/celebration.ts).
 
@@ -65,7 +65,7 @@
 - AC-48: Follow DESIGN.md (Clean look default, accent + rimshot); new surfaces use its tokens, no new palette.
 - AC-49: Board is the one loud surface; colour comes from content, as DESIGN.md requires (no decorative colour).
 - AC-50: Colour sources: the goal's cover photo (full bleed, the week cover's billboard treatment) + the goal's own hue (`--goal`) as the board's ground wash, phase bars and countdown.
-- AC-51: Cover palette: sample 2-3 colours from the cover image to tint the board ground and reward cards; goal hue is the fallback with no image.
+- AC-51: Cover tint: sample the cover's average colour to tint the board ground and reward cards without pictures; goal hue is the fallback with no image or an unreadable one.
 - AC-52: Rewards are picture cards: each reward can carry its own image (the flat, the stage, the colleague chat); no image -> a tinted card in the goal hue.
 - AC-53: Type: countdown and goal name follow the look's rules (Clean: Libre Caslon numeral for the countdown, Newsreader italic for the "why" lines; Modern: Host Grotesk only).
 - AC-54: Progress feels earned: phase path drawn as a route with a "you are here" marker; completed phases fill with the goal hue; phase-complete fires the existing celebration.
@@ -147,4 +147,10 @@
 | AC-22, AC-25, AC-28 | #17 | src/board.test.ts "board merges" suite |
 | AC-29 | #17 | src/board.test.ts "reads a goal saved before the board existed" |
 | AC-12..AC-20 | #17 | src/webmcp.test.ts reward board tool suites |
-| AC-27 | deferred to #2 | covers bucket upload belongs with the board UI; tools accept https covers only |
+| AC-27 | #18 | board reuses Cover (upload, Unsplash, reposition); data-URL pictures on any block are hosted by src/covers.ts (src/covers.test.ts) |
+| AC-2, AC-6, AC-37, AC-49, AC-50, AC-52..AC-55 | #18 | observed in the running app at 1280px and 390px: board, empty board with templates, week strip |
+| AC-4 | #18 | src/board.test.ts "picks the nearest upcoming target"; observed on the week |
+| AC-5 | #18 | observed: board week list "moves you toward"; tag tooltip in src/components/BlockItem.tsx |
+| AC-7 | #18 | src/board.test.ts finishedPhases suite |
+| AC-51 | #18 | src/components/useTint.ts; amended to one sampled tint |
+| AC-56 | #18 | DESIGN.md "The Reward Board Rule" |

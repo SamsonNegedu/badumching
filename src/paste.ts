@@ -20,7 +20,7 @@ export interface Pasted {
   header?: boolean
 }
 
-const BLOCK_TYPES: BlockType[] = ['todo', 'bullet', 'number', 'toggle', 'h1', 'h2', 'text', 'image', 'table', 'rule', 'calendar']
+const BLOCK_TYPES: BlockType[] = ['todo', 'bullet', 'number', 'toggle', 'h1', 'h2', 'text', 'image', 'table', 'rule', 'calendar', 'reward', 'phase']
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const escAttr = (s: string) => esc(s).replace(/"/g, '&quot;')

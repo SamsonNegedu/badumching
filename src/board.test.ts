@@ -6,7 +6,7 @@ vi.mock('./text', () => {
   return { plainText, textLength: (h: string) => plainText(h).length, isBlankHtml: (h: string) => plainText(h) === '', looksLikeUrl: () => false, normalizeUrl: (s: string) => s }
 })
 
-import { goalBoard, weekSteps } from './board'
+import { activeGoal, finishedPhases, goalBoard, parentOf, weekSteps } from './board'
 import { mergeDocs } from './merge'
 
 const todo = (id: string, text: string, extra: Partial<Block> = {}): Block => ({ id, type: 'todo', text, done: false, ...extra })
@@ -205,5 +205,38 @@ describe('current phase and linked steps', () => {
     const d = data()
     d.lists[0].items[0].target = '2026-12-01'
     expect(weekSteps(d, 'b1', '2026-12-21', '2026-12-27').map((s) => s.id)).toEqual(['s3'])
+  })
+})
+
+describe('activeGoal and parentOf', () => {
+  // AC-4: the strip shows the nearest upcoming target.
+  it('picks the nearest upcoming target, then a goal with a reward', () => {
+    const d = data()
+    d.lists[0].items.push({ id: 'g2', type: 'goal', text: 'Run 10k', target: '2027-01-10' }, { id: 'g3', type: 'goal', text: 'Old', target: '2026-01-01' })
+    expect(activeGoal(d, '2026-12-21')?.id).toBe('g2')
+    d.lists[0].items = [{ id: 'g4', type: 'goal', text: 'Read', children: [{ id: 'r', type: 'reward', text: 'Calm' }] }]
+    expect(activeGoal(d, '2026-12-21')?.id).toBe('g4')
+    d.lists[0].items = [{ id: 'g5', type: 'goal', text: 'Bare' }]
+    expect(activeGoal(d, '2026-12-21')).toBeUndefined()
+  })
+  it('finds the block holding a nested goal', () => {
+    const items: Block[] = [{ id: 't', type: 'toggle', text: '', children: [{ id: 'g', type: 'goal', text: 'x' }] }]
+    expect(parentOf(items, 'g')).toBe('t')
+    expect(parentOf(items, 't')).toBeUndefined()
+  })
+})
+
+describe('finishedPhases', () => {
+  it('names a phase when its last open step is ticked', () => {
+    const before = data()
+    const after = structuredClone(before)
+    after.lists[0].items[0].children!.find((b) => b.id === 's3')!.done = true
+    expect(finishedPhases(before, after)).toEqual([{ id: 'p2', total: 2 }])
+  })
+  it('stays quiet when a phase completes because an open step was removed', () => {
+    const before = data()
+    const after = structuredClone(before)
+    after.lists[0].items[0].children = after.lists[0].items[0].children!.filter((b) => b.id !== 's3')
+    expect(finishedPhases(before, after)).toEqual([])
   })
 })

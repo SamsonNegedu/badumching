@@ -53,7 +53,9 @@ export interface Block {
   phaseId?: string
   /** Goals only: ISO date to reach it by. A goal's cover picture is its `src`. */
   target?: string
-  /** Rewards only: one line on why it matters. Plain text, never HTML. */
+  /** Goals only: the cover's vertical crop, 0–100. */
+  pos?: number
+  /** Rewards and goals: one line on why it matters. Plain text, never HTML. */
   detail?: string
   /** Prep to-dos: the meeting (its eventId) this one prepares for, so it is never added twice. */
   prepFor?: string
