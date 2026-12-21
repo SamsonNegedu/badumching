@@ -1,0 +1,4 @@
+# Project log
+
+- 2026-12-21: user asked for fewer PRs; tickets are grouped into about 7 PRs (logic first, then UI after mocks are approved).
+- 2026-12-21: #1 + #4 + #5, AC-1,3,8-10,12-26,28,29 -> PR #17 on main; open. AC-27 and paste support for reward/phase deferred to #2 (belong with board UI).
