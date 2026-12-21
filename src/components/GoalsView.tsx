@@ -4,17 +4,28 @@ import { goals } from '../goals'
 import { cssUrl, goalBoard } from '../board'
 import { toISODate } from '../week'
 
-/** Every goal in one place: cover, first reward, days left, how far along its path. Tap opens its board. */
+/** Every goal as a vision-board tile: cover, why, how far along. Closest to done first. Tap opens its board. */
 export function GoalsView() {
   const data = useStore((s) => s.data)
   const setView = useStore((s) => s.setView)
   const today = toISODate(new Date())
   const all = goals(data)
+  const boards = new Map(all.map((g) => [g.id, goalBoard(data, g.id, today)]))
+  const steps = (id: string) => {
+    const b = boards.get(id)
+    return { done: b?.phases.reduce((n, p) => n + p.done, 0) ?? 0, total: b?.phases.reduce((n, p) => n + p.total, 0) ?? 0 }
+  }
+  // Momentum first: the closest to done lead, so the top row always looks alive.
+  const active = all.filter((g) => !g.block.achieved && !g.block.paused).sort((x, y) => (boards.get(y.id)?.progress ?? 0) - (boards.get(x.id)?.progress ?? 0))
   const groups: [string, typeof all, 'active' | 'paused' | 'reached'][] = [
-    ['Working on', all.filter((g) => !g.block.achieved && !g.block.paused), 'active'],
+    ['Working on', active, 'active'],
     ['Paused', all.filter((g) => !g.block.achieved && g.block.paused), 'paused'],
     ['Reached', all.filter((g) => g.block.achieved), 'reached'],
   ]
+  const moving = active.filter((g) => steps(g.id).done > 0).length
+  const near = active.filter((g) => (boards.get(g.id)?.progress ?? 0) >= 0.75).length
+  const reached = groups[2][1].length
+  const summary = [`${active.length} ${active.length === 1 ? 'goal' : 'goals'} in progress`, moving && `${moving} under way`, near && `${near} nearly there`, reached && `${reached} reached`].filter(Boolean).join(' · ')
 
   /** A new goal on the first goals page (made if there is none), straight to its board. */
   const addGoal = () => {
@@ -33,7 +44,10 @@ export function GoalsView() {
   return (
     <div className="view goals-view">
       <header className="goals-head">
-        <h1>Goals</h1>
+        <div>
+          <h1>Goals</h1>
+          {all.length > 0 && <p className="goals-summary">{summary}</p>}
+        </div>
         <button className="primary-btn small" onClick={addGoal}>
           New goal
         </button>
@@ -53,25 +67,25 @@ export function GoalsView() {
                 {kind !== 'active' && <h2>{title}</h2>}
         <div className="goals-grid">
           {list.map((g) => {
-            const b = goalBoard(data, g.id, today)
-            const done = b?.phases.reduce((n, p) => n + p.done, 0) ?? 0
-            const total = b?.phases.reduce((n, p) => n + p.total, 0) ?? 0
-            const reward = b?.rewards[0]
+            const b = boards.get(g.id)
+            const { done, total } = steps(g.id)
+            const reward = b?.rewards.find((r) => r.title && r.title !== 'New reward')
+            const pct = Math.round((b?.progress ?? 0) * 100)
+            const meta = g.block.achieved
+              ? `Reached ${g.block.achieved}`
+              : g.block.paused
+                ? 'Paused'
+                : [b?.daysLeft !== undefined && (b.daysLeft >= 0 ? `${b.daysLeft} days left` : 'Past its date'), total > 0 && `${done} of ${total} steps`].filter(Boolean).join(' · ')
             return (
-              <button key={g.id} className={'goal-card' + (kind === 'reached' ? ' reached' : kind === 'paused' ? ' quiet' : '')} style={{ '--goal': g.hue } as CSSProperties} onClick={() => setView({ name: 'goal', goalId: g.id })}>
-                <span className="gc-cover" style={b?.cover ? { backgroundImage: cssUrl(b.cover) } : undefined} aria-hidden="true" />
+              <button key={g.id} className={'goal-card' + (b?.cover ? ' has-cover' : '') + (kind === 'reached' ? ' reached' : kind === 'paused' ? ' quiet' : '')} style={{ '--goal': g.hue, ...(b?.cover ? { backgroundImage: cssUrl(b.cover) } : {}) } as CSSProperties} onClick={() => setView({ name: 'goal', goalId: g.id })}>
+                {total > 0 && kind === 'active' && <span className="gc-pct">{pct}%</span>}
                 <span className="gc-body">
                   <b>{g.name}</b>
-                  <span className="gc-reward">{reward ? `for ${reward.title}` : 'Add a reward'}</span>
-                  <span className="gc-meta">
-                    {g.block.achieved ? `Reached ${g.block.achieved}` : g.block.paused ? 'Paused' : null}
-                    {!g.block.achieved && !g.block.paused && b?.daysLeft !== undefined && (b.daysLeft >= 0 ? `${b.daysLeft} days left` : 'Past its date')}
-                    {!g.block.achieved && !g.block.paused && b?.daysLeft !== undefined && total > 0 && ' · '}
-                    {!g.block.achieved && !g.block.paused && total > 0 && `${done} of ${total} steps`}
-                  </span>
+                  {g.block.detail ? <span className="gc-why">{g.block.detail}</span> : reward && <span className="gc-why">for {reward.title}</span>}
+                  {meta && <span className="gc-meta">{meta}</span>}
                   {total > 0 && (
                     <span className="gc-bar" aria-hidden="true">
-                      <span style={{ width: `${Math.round((done / total) * 100)}%` }} />
+                      <span style={{ width: `${pct}%` }} />
                     </span>
                   )}
                 </span>

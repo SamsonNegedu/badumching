@@ -13,9 +13,8 @@ import { Cover } from './Cover'
 import { useTint } from './useTint'
 
 /**
- * A goal's board: a hero with its name, why and progress; the path as phase cards with the open
- * phase's steps below; the vision board; and a side column with the rewards, this week and the
- * goal's settings.
+ * A goal's board, in the order you need it: why you're doing it (reason, reward, vision), what
+ * you're doing now (the open phase and this week), then the whole plan and settings, folded away.
  */
 
 const DAY_SHORT: Record<DayKey, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', weekend: 'Weekend', notes: 'Notes' }
@@ -88,6 +87,7 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
   const board = goal ? goalBoard(data, goalId, today) : undefined
   const [open, setOpen] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [planOpen, setPlanOpen] = useState(false)
   const tint = useTint(board?.cover)
   const forecast = goal ? goalForecast(data, goalId, today) : undefined
 
@@ -146,6 +146,12 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
           ? { label: 'On track', tone: 'good' }
           : undefined
 
+  const now = board.phases.find((p) => p.id === board.current)
+  const roadmap = () => setView({ name: 'goal', goalId: goal.id, roadmap: true })
+  const panel = shown && (
+    <PhasePanel key={shown.id} board={board} phaseId={shown.id} goalId={goal.id} goalLoc={loc} onMove={(dir) => movePhase(shown.id, dir)} onRemove={() => removePhase(shown.id)} />
+  )
+
   return (
     <div className="view goal-board gb2" style={style}>
       <Cover cover={board.cover} pos={goal.block.pos ?? 50} searchHint={goal.name} onCover={(cover) => setGoal({ src: cover })} onPos={(pos) => setGoal({ pos })} onHide={() => setGoal({ src: undefined })} />
@@ -179,26 +185,20 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
               }}
             />
           </h1>
-          <textarea
-            id="gb-why"
-            rows={1}
-            className="gb-why"
-            aria-label="Why this matters to you"
-            placeholder="Why this matters to you"
-            defaultValue={goal.block.detail ?? ''}
-            onBlur={(e) => setGoal({ detail: e.target.value.trim() || undefined })}
-          />
         </div>
         <div className="gb2-hero-side">
-          {board.phases.length > 0 && <Ring value={board.progress} />}
+          {/* Progress only once there is some; finishing is the moment to mark it. */}
+          {board.progress > 0 && <Ring value={board.progress} />}
           {goal.block.achieved ? (
             <button className="ghost-btn" onClick={() => setGoal({ achieved: undefined })}>
               Reopen
             </button>
           ) : (
-            <button className="primary-btn gb2-reach" onClick={achieve}>
-              Mark reached
-            </button>
+            board.progress >= 1 && (
+              <button className="primary-btn gb2-reach" onClick={achieve}>
+                Mark reached
+              </button>
+            )
           )}
         </div>
       </header>
@@ -209,7 +209,13 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
           <button className="primary-btn small" onClick={achieve}>
             I reached it
           </button>
-          <button className="ghost-btn" onClick={() => document.getElementById('gb-target')?.focus()}>
+          <button
+            className="ghost-btn"
+            onClick={() => {
+              setPlanOpen(true)
+              requestAnimationFrame(() => document.getElementById('gb-target')?.focus())
+            }}
+          >
             Pick a new date
           </button>
           <button className="ghost-btn" onClick={() => setGoal({ paused: true })}>
@@ -218,85 +224,59 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
         </div>
       )}
 
-      <div className="gb2-grid">
-        <div className="gb2-main">
-          <section className="gb2-section" aria-labelledby="gb2-path">
-            <div className="gb2-section-head">
-              <h2 id="gb2-path">The path</h2>
-              {board.phases.length > 0 && (
-                <button className="link-btn" onClick={() => setView({ name: 'goal', goalId: goal.id, roadmap: true })}>
-                  Roadmap
-                </button>
-              )}
-              {board.phases.length > 0 && (
-                <button className="link-btn" onClick={() => addBlock(loc, 'New phase', 'phase', goal.id)}>
-                  + Add a phase
-                </button>
-              )}
-            </div>
-            {board.phases.length > 0 && shown ? (
-              <>
-                {large ? (
-                  <>
-                    <Timeline board={board} shown={shown.id} onPick={setOpen} />
-                    {shown.id !== board.current && board.current && (
-                      <button className="gb2-back-now" onClick={() => setOpen(null)}>
-                        ← Back to now: {board.phases.find((p) => p.id === board.current)?.name}
-                      </button>
-                    )}
-                    <PhasePanel
-                      key={shown.id}
-                      board={board}
-                      phaseId={shown.id}
-                      goalId={goal.id}
-                      goalLoc={loc}
-                      onMove={(dir) => movePhase(shown.id, dir)}
-                      onRemove={() => removePhase(shown.id)}
-                    />
-                    <UpNext board={board} after={shown.id} onPick={setOpen} onRoadmap={() => setView({ name: 'goal', goalId: goal.id, roadmap: true })} />
-                  </>
-                ) : (
-                  <>
-                    <PathCards board={board} shown={shown.id} onPick={setOpen} />
-                <PhasePanel
-                  key={shown.id}
-                  board={board}
-                  phaseId={shown.id}
-                  goalId={goal.id}
-                  goalLoc={loc}
-                  onMove={(dir) => movePhase(shown.id, dir)}
-                  onRemove={() => removePhase(shown.id)}
-                />
-                  </>
-                )}
-              </>
-            ) : (
-              <div className="gb2-card gb2-empty-path">
-                <h3>No phases yet</h3>
-                <p>A small goal needs none. For a bigger one, break the way there into stages, or start from a template.</p>
-                <div className="gb-tpls">
-                  {(Object.keys(STARTERS) as (keyof typeof STARTERS)[]).map((k) => (
-                    <button key={k} className="ghost-btn" onClick={() => starter(k)}>
-                      {k}
-                    </button>
-                  ))}
-                  <button className="ghost-btn" onClick={() => addBlock(loc, 'New phase', 'phase', goal.id)}>
-                    Blank phase
-                  </button>
-                </div>
-              </div>
-            )}
-          </section>
+      <Why board={board} goalId={goal.id} goalLoc={loc} why={goal.block.detail} onWhy={(detail) => setGoal({ detail })} />
 
-          <Vision board={board} goalId={goal.id} goalLoc={loc} />
-          <Notes goalId={goal.id} />
+      <section className="gb2-section" aria-labelledby="gb2-now">
+        <div className="gb2-section-head">
+          <h2 id="gb2-now">Now</h2>
         </div>
+        {board.phases.length > 0 && shown ? (
+          <>
+            {large ? <StageLine board={board} /> : <PathCards board={board} shown={shown.id} onPick={setOpen} />}
+            {shown.id !== board.current && now && (
+              <button className="gb2-back-now" onClick={() => setOpen(null)}>
+                ← Back to now: {now.name}
+              </button>
+            )}
+            {panel}
+            {large && <UpNext board={board} after={shown.id} onPick={setOpen} />}
+          </>
+        ) : (
+          <div className="gb2-card gb2-empty-path">
+            <h3>No phases yet</h3>
+            <p>A small goal needs none. For a bigger one, break the way there into stages, or start from a template.</p>
+            <div className="gb-tpls">
+              {(Object.keys(STARTERS) as (keyof typeof STARTERS)[]).map((k) => (
+                <button key={k} className="ghost-btn" onClick={() => starter(k)}>
+                  {k}
+                </button>
+              ))}
+              <button className="ghost-btn" onClick={() => addBlock(loc, 'New phase', 'phase', goal.id)}>
+                Blank phase
+              </button>
+            </div>
+          </div>
+        )}
+        <ThisWeek goalId={goal.id} />
+      </section>
 
-        <aside className="gb2-aside">
-          <Rewards board={board} goalId={goal.id} goalLoc={loc} />
-          <ThisWeek goalId={goal.id} />
-          <section className="gb2-card gb2-facts" aria-label="Goal settings">
-            <h2 className="gb2-eyebrow">Goal</h2>
+      <Notes goalId={goal.id} />
+
+      <details className="gb2-plan-more" open={planOpen} onToggle={(e) => setPlanOpen(e.currentTarget.open)}>
+        <summary>The whole plan and settings</summary>
+        <div className="gb2-plan-body">
+          {board.phases.length > 0 && (
+            <div className="gb2-row">
+              <button className="ghost-btn" onClick={roadmap}>
+                Roadmap with dates →
+              </button>
+              <button className="ghost-btn" onClick={() => addBlock(loc, 'New phase', 'phase', goal.id)}>
+                + Add a phase
+              </button>
+            </div>
+          )}
+          {large && <StageList board={board} shown={shown?.id} onPick={setOpen} />}
+          <section className="gb2-facts" aria-label="Goal settings">
             <label className="gb2-fact">
               <span>Target</span>
               <input id="gb-target" type="date" value={board.target ?? ''} onChange={(e) => setGoal({ target: e.target.value || undefined })} />
@@ -357,6 +337,11 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
               </div>
             ) : (
               <div className="gb2-row">
+                {!goal.block.achieved && board.progress < 1 && (
+                  <button className="ghost-btn" onClick={achieve}>
+                    Mark reached
+                  </button>
+                )}
                 {!goal.block.achieved && (
                   <button className="ghost-btn" onClick={() => setGoal({ paused: goal.block.paused ? undefined : true })}>
                     {goal.block.paused ? 'Resume' : 'Pause'}
@@ -368,8 +353,8 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
               </div>
             )}
           </section>
-        </aside>
-      </div>
+        </div>
+      </details>
     </div>
   )
 }
@@ -564,34 +549,15 @@ function PathCards({ board, shown, onPick }: { board: Board; shown: string; onPi
   )
 }
 
-/** The whole span at a glance: a clickable segment per top-level phase, and a caption saying where you are and what's left. */
-function Timeline({ board, shown, onPick }: { board: Board; shown: string; onPick: (id: string) => void }) {
+/** Where a large goal stands: one line and one bar, instead of a segment per stage. */
+function StageLine({ board }: { board: Board }) {
   const tops = board.phases.filter((p) => !p.parent)
   const here = board.phases.find((p) => p.id === board.current)
-  const hereTop = here?.parent ?? here?.id
-  const shownTop = board.phases.find((p) => p.id === shown)?.parent ?? shown
-  const at = tops.findIndex((p) => p.id === hereTop)
-  const done = tops.filter((p) => p.complete).length
-  const next = at >= 0 ? tops[at + 1] : undefined
-  const hours = Math.round(board.phases.filter((p) => !p.subs.length).reduce((n, p) => n + p.minutesLeft, 0) / 60)
+  const at = tops.findIndex((p) => p.id === (here?.parent ?? here?.id))
   const group = here?.parent ? tops[at] : undefined
+  const hereDone = here?.total ? here.done / here.total : 0
   return (
-    <div className="gb2-timeline-wrap">
-      <ol className="gb2-timeline" aria-label="Stages">
-        {tops.map((p, i) => (
-          <li key={p.id}>
-            <button
-              className={'gb2-tl-seg' + (p.complete ? ' done' : '') + (p.id === hereTop ? ' here' : '') + (p.id === shownTop ? ' open' : '')}
-              title={`${i + 1}. ${p.name}${p.complete ? ' · done' : p.total ? ` · ${p.done}/${p.total}` : ''}`}
-              aria-label={`${i + 1}. ${p.name}`}
-              aria-current={p.id === shownTop ? 'step' : undefined}
-              onClick={() => onPick(p.id)}
-            >
-              <span style={{ '--fill': `${p.complete ? 100 : p.total ? (p.done / p.total) * 100 : 0}%` } as CSSProperties} />
-            </button>
-          </li>
-        ))}
-      </ol>
+    <div className="gb2-stage">
       <p className="gb2-tl-caption">
         {here ? (
           <span>
@@ -600,53 +566,51 @@ function Timeline({ board, shown, onPick }: { board: Board; shown: string; onPic
             </b>
             {' · '}
             {group ? `${group.name} › ${here.name}` : here.name}
-            {next && <span className="gb2-tl-next"> · then {next.name}</span>}
           </span>
         ) : (
           <b>All {tops.length} stages done</b>
         )}
-        <span className="gb2-tl-left">
-          {done} done
-          {tops.length - done > 0 && ` · ${tops.length - done} to go`}
-          {hours > 0 && ` · ~${hours}h estimated`}
-          {board.target && ` · due ${fmtDate(board.target)}`}
-        </span>
+        <span className="gb2-tl-left">{Math.round(board.progress * 100)}% of the way</span>
       </p>
+      {here && (
+        <span className="gb2-bar thin" aria-hidden="true">
+          <span style={{ width: `${hereDone * 100}%` }} />
+        </span>
+      )}
     </div>
   )
 }
 
-/** Under the open stage of a large goal: the stage after it, and the way to the whole plan. */
-function UpNext({ board, after, onPick, onRoadmap }: { board: Board; after: string; onPick: (id: string) => void; onRoadmap: () => void }) {
+/** Under the open stage of a large goal: one line naming the stage after it. */
+function UpNext({ board, after, onPick }: { board: Board; after: string; onPick: (id: string) => void }) {
   const leaves = board.phases.filter((p) => !p.subs.length)
   const shown = board.phases.find((p) => p.id === after)
   // After a group, the next stage is its first unfinished one; after a stage, the one that follows it.
   const i = shown?.subs.length ? leaves.findIndex((p) => p.parent === after) - 1 : leaves.findIndex((p) => p.id === after)
   const next = leaves.slice(i + 1).find((p) => !p.complete)
-  const left = leaves.slice(i + 1).filter((p) => !p.complete).length
-  const group = next?.parent ? board.phases.find((p) => p.id === next.parent) : undefined
+  if (!next) return null
   return (
-    <div className="gb2-upnext">
-      {next && (
-        <button className="gb2-card gb2-next" onClick={() => onPick(next.id)}>
-          <span className="gb2-kicker">Next up</span>
-          <span className="gb2-next-name">
-            {group && <span className="gb2-next-group">{group.name} › </span>}
-            {next.name}
-          </span>
-          <span className="gb2-next-meta">
-            {[next.total ? `${next.total} ${next.total === 1 ? 'step' : 'steps'}` : 'No steps yet', next.start && `starts ${fmtDate(next.start)}`, next.reward && `unlocks ${next.reward.title}`]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-        </button>
-      )}
-      <button className="gb2-card gb2-roadmap-link" onClick={onRoadmap}>
-        <span className="gb2-kicker">Roadmap</span>
-        <span className="gb2-next-name">{left > 1 ? `${left - 1} more after that` : 'The whole plan'}</span>
-        <span className="gb2-next-meta">Every stage on a calendar, with dates →</span>
-      </button>
-    </div>
+    <button className="gb2-next-line" onClick={() => onPick(next.id)}>
+      <span className="gb2-kicker">Then</span>
+      <span className="gb2-next-name">{next.name}</span>
+      <span className="gb2-next-meta">{[next.start && `starts ${fmtDate(next.start)}`, next.reward && `unlocks ${next.reward.title}`].filter(Boolean).join(' · ')}</span>
+    </button>
+  )
+}
+
+/** Every stage of a large goal, tucked in the plan drawer. */
+function StageList({ board, shown, onPick }: { board: Board; shown?: string; onPick: (id: string) => void }) {
+  return (
+    <ol className="gb2-stage-list" aria-label="All stages">
+      {board.phases.map((p) => (
+        <li key={p.id} className={p.parent ? 'sub' : ''}>
+          <button className={(p.id === shown ? 'open ' : '') + (p.complete ? 'done' : '')} onClick={() => onPick(p.id)}>
+            <span>{p.name}</span>
+            <em>{p.complete ? 'Done' : p.id === board.current ? 'Now' : p.total ? `${p.done}/${p.total}` : ''}</em>
+          </button>
+        </li>
+      ))}
+    </ol>
   )
 }
 
@@ -690,38 +654,17 @@ function PlanPill({ step, goalId, goalLoc }: { step: ReturnType<typeof phaseStep
   )
 }
 
-/** Rewards for the whole goal, with their pictures. */
-function Rewards({ board, goalId, goalLoc }: { board: Board; goalId: string; goalLoc: Loc }) {
-  const { updateBlock, addBlock, deleteBlock } = useStore.getState()
-  const set = (id: string, patch: Partial<Block>) => updateBlock(goalLoc, id, patch, goalId)
-  return (
-    <section className="gb2-rewards" aria-label="Rewards">
-      {board.rewards.map((r) => (
-        <article key={r.id} className="gb2-card gb2-reward">
-          <button className={'gb2-reward-pic' + (r.src ? '' : ' empty')} style={r.src ? { backgroundImage: cssUrl(r.src) } : undefined} aria-label={r.src ? 'Change picture' : 'Add a picture'} onClick={() => pickPhoto((src) => set(r.id, { src }))}>
-            {!r.src && 'Add a picture'}
-          </button>
-          <div className="gb2-reward-body">
-            <span className="gb2-eyebrow">The reward</span>
-            <input key={r.title} aria-label="Reward" className="gb2-reward-title" defaultValue={r.title} onBlur={(e) => e.target.value.trim() && set(r.id, { text: esc(e.target.value.trim()) })} />
-            <input key={r.detail} aria-label="Why it matters" className="gb2-reward-detail" placeholder="Why it matters" defaultValue={r.detail ?? ''} onBlur={(e) => set(r.id, { detail: e.target.value.trim() || undefined })} />
-          </div>
-          <button className="gb-x" aria-label="Remove reward" onClick={() => deleteBlock(goalLoc, r.id, goalId)}>
-            ×
-          </button>
-        </article>
-      ))}
-      <button className="gb2-add-card" onClick={() => addBlock(goalLoc, 'New reward', 'reward', goalId)}>
-        + {board.rewards.length ? 'Another reward' : 'Add a reward for reaching it'}
-      </button>
-    </section>
-  )
-}
+/** A reward still carrying the default name reads as unnamed. */
+const named = (title: string) => (title === 'New reward' ? '' : title)
 
-/** The vision board: pictures and quotes that make the goal feel real. */
-function Vision({ board, goalId, goalLoc }: { board: Board; goalId: string; goalLoc: Loc }) {
+/**
+ * Why the goal matters, in one block: the reason in large type, the reward for getting there and the
+ * vision pictures and lines. Empty parts are a prompt or a quiet link, never blank cards.
+ */
+function Why({ board, goalId, goalLoc, why, onWhy }: { board: Board; goalId: string; goalLoc: Loc; why?: string; onWhy: (v?: string) => void }) {
   const { updateBlock, addBlock, deleteBlock } = useStore.getState()
   const [quote, setQuote] = useState('')
+  const set = (id: string, patch: Partial<Block>) => updateBlock(goalLoc, id, patch, goalId)
   const addQuote = () => {
     const q = quote.trim()
     if (!q) return
@@ -729,13 +672,41 @@ function Vision({ board, goalId, goalLoc }: { board: Board; goalId: string; goal
     setQuote('')
   }
   return (
-    <section className="gb2-section" aria-labelledby="gb2-vision">
-      <div className="gb2-section-head">
-        <h2 id="gb2-vision">Vision</h2>
-        <button className="link-btn" onClick={() => pickPhoto((src) => addBlock(goalLoc, '', 'image', goalId, { src, vision: true }))}>
-          + Add a picture
-        </button>
-      </div>
+    <section className={'gb2-why' + (why ? '' : ' ask')} aria-label="Why this matters">
+      <label className="gb2-eyebrow" htmlFor="gb-why">
+        {why ? 'Why you’re doing this' : 'Start here'}
+      </label>
+      <textarea
+        key={why ?? ''}
+        id="gb-why"
+        aria-label="Why this matters to you"
+        rows={1}
+        className="gb-why"
+        placeholder="Why are you doing this? Write the reason you’ll want to read on a hard day."
+        defaultValue={why ?? ''}
+        onBlur={(e) => onWhy(e.target.value.trim() || undefined)}
+      />
+
+      {board.rewards.length > 0 && (
+        <ul className="gb2-why-rewards">
+          {board.rewards.map((r) => (
+            <li key={r.id} className="gb2-why-reward">
+              <button className={'gb2-why-thumb' + (r.src ? '' : ' empty')} style={r.src ? { backgroundImage: cssUrl(r.src) } : undefined} aria-label={r.src ? 'Change picture' : 'Add a picture'} onClick={() => pickPhoto((src) => set(r.id, { src }))}>
+                {!r.src && '+'}
+              </button>
+              <div className="gb2-why-reward-body">
+                <span className="gb2-eyebrow">Your reward</span>
+                <input key={r.title} aria-label="Reward" className="gb2-reward-title" placeholder="Your treat for getting there" defaultValue={named(r.title)} onBlur={(e) => e.target.value.trim() && set(r.id, { text: esc(e.target.value.trim()) })} />
+                <input key={r.detail} aria-label="Why the reward matters" className="gb2-reward-detail" placeholder="Why it matters (optional)" defaultValue={r.detail ?? ''} onBlur={(e) => set(r.id, { detail: e.target.value.trim() || undefined })} />
+              </div>
+              <button className="gb-x" aria-label="Remove reward" onClick={() => deleteBlock(goalLoc, r.id, goalId)}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {board.vision.length > 0 && (
         <div className="gb2-vision">
           {board.vision.map((v) =>
@@ -753,16 +724,24 @@ function Vision({ board, goalId, goalLoc }: { board: Board; goalId: string; goal
           )}
         </div>
       )}
-      <form
-        className="gb2-add"
-        onSubmit={(e) => {
-          e.preventDefault()
-          addQuote()
-        }}
-      >
-        <span aria-hidden="true">“</span>
-        <input value={quote} onChange={(e) => setQuote(e.target.value)} placeholder={board.vision.length ? 'Add a quote or a line that pulls you forward' : 'What does it look like when you get there? Add a line, or a picture above.'} aria-label="Add a quote to the vision board" />
-      </form>
+
+      <div className="gb2-why-add">
+        <form
+          className="gb2-why-quote"
+          onSubmit={(e) => {
+            e.preventDefault()
+            addQuote()
+          }}
+        >
+          <input value={quote} onChange={(e) => setQuote(e.target.value)} placeholder="+ A line that pulls you forward" aria-label="Add a quote to the vision board" />
+        </form>
+        <button className="link-btn" onClick={() => pickPhoto((src) => addBlock(goalLoc, '', 'image', goalId, { src, vision: true }))}>
+          + Picture
+        </button>
+        <button className="link-btn" onClick={() => addBlock(goalLoc, 'New reward', 'reward', goalId)}>
+          + {board.rewards.length ? 'Another reward' : 'A reward'}
+        </button>
+      </div>
     </section>
   )
 }
@@ -775,6 +754,7 @@ function ThisWeek({ goalId }: { goalId: string }) {
   const habits = goalHabits(data, goalId)
   const budget = goalById(data, goalId)?.block.budget
   const planned = links.reduce((n, l) => n + (l.block.minutes ?? 0), 0)
+  if (!links.length && !habits.length) return <p className="gb2-quiet gb2-week-empty">Nothing on this week yet. Use “Plan a day” on a step.</p>
   return (
     <section className="gb2-card" aria-label="This week">
       <div className="gb2-card-head">
@@ -798,7 +778,7 @@ function ThisWeek({ goalId }: { goalId: string }) {
           ))}
         </ul>
       ) : (
-        <p className="gb2-quiet">Nothing planned yet. Use “Plan a day” on a step, or ask the assistant to propose this week’s steps.</p>
+        null
       )}
       {habits.length > 0 && (
         <ul className="gb2-week habits">
