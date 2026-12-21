@@ -5,7 +5,7 @@ import { WeekView } from './components/WeekView'
 import { ListView } from './components/ListView'
 import { ArchiveView } from './components/ArchiveView'
 import { WeekCelebration } from './components/WeekCelebration'
-import { finishedPhases } from './board'
+import { activeGoal, finishedPhases } from './board'
 import { CELEBRATION_EVENT, THEMES } from './celebration'
 import { ReviewView } from './components/ReviewView'
 import { CommandPalette } from './components/CommandPalette'
@@ -22,7 +22,7 @@ import { GoalBoardView } from './components/GoalBoardView'
 import { Assistant } from './components/Assistant'
 import { importWeekMeetings } from './calendar'
 import { hasHeavyImages, slimEmbedded } from './covers'
-import { pendingReview } from './week'
+import { pendingReview, toISODate } from './week'
 import { isReviewSnoozed } from './review'
 import { ACCENTS, isHexColor } from './components/Sidebar'
 
@@ -72,6 +72,23 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') clearSelection()
+      // ⌥T Today, ⌥W the week, ⌥B the nearest goal's board (by key position, so Option's symbols don't matter).
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.repeat && !isTypingTarget(document.activeElement)) {
+        const st = useStore.getState()
+        const to =
+          e.code === 'KeyT' ? ({ name: 'today' } as const)
+          : e.code === 'KeyW' ? ({ name: 'week' } as const)
+          : e.code === 'KeyB' ? (() => {
+              const g = activeGoal(st.data, toISODate(new Date()))
+              return g ? ({ name: 'goal', goalId: g.id } as const) : undefined
+            })()
+          : undefined
+        if (to) {
+          e.preventDefault()
+          st.setView(to)
+          return
+        }
+      }
       // ⌘J opens (or closes) voice and chat.
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'j') {
         e.preventDefault()
