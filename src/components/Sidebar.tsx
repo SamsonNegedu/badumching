@@ -758,18 +758,6 @@ export function Sidebar() {
       >
       <div className="sidebar-menu-inner">
       <nav className="nav">
-        <NavItem view={{ name: 'today' }}>
-          <Icon name="sun" />
-          <span className="nav-text">Today</span>
-        </NavItem>
-        <NavItem view={{ name: 'week' }} dropLoc={{ kind: 'day', day: 'notes' }}>
-          <Icon name="week" />
-          <span className="nav-text">This Week</span>
-        </NavItem>
-        <NavItem view={{ name: 'goals' }}>
-          <Icon name="target" />
-          <span className="nav-text">Goals</span>
-        </NavItem>
         <button
           className="nav-item quiet search-btn"
           onClick={() => {
@@ -782,6 +770,18 @@ export function Sidebar() {
           <span className="nav-text">Search</span>
           <kbd className="nav-kbd" aria-hidden="true">⌘K</kbd>
         </button>
+        <NavItem view={{ name: 'today' }}>
+          <Icon name="sun" />
+          <span className="nav-text">Today</span>
+        </NavItem>
+        <NavItem view={{ name: 'week' }} dropLoc={{ kind: 'day', day: 'notes' }}>
+          <Icon name="week" />
+          <span className="nav-text">This Week</span>
+        </NavItem>
+        <NavItem view={{ name: 'goals' }}>
+          <Icon name="target" />
+          <span className="nav-text">Goals</span>
+        </NavItem>
 
         <div
           className="nav-label"
