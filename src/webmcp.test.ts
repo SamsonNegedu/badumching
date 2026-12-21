@@ -217,3 +217,139 @@ describe('annotations', () => {
     for (const t of TOOL_SPECS) expect(t.description.length, t.name).toBeLessThanOrEqual(500)
   })
 })
+
+describe('reward board tools', () => {
+  const goalsPage = () => page('Goals').items[0]
+  const kids = () => goalsPage().children ?? []
+  beforeEach(() => {
+    useStore.getState().addList('Goals', 'doc', { goals: true, items: [{ id: 'g1', type: 'goal', text: 'Pass B1' } as Block] })
+  })
+
+  // AC-14, AC-15, AC-16, AC-13
+  it('sets target, adds rewards and phases, and reads them back on the board', async () => {
+    await call('set_goal_target', { goal: 'Pass B1', target: '2027-03-01' })
+    await call('add_reward', { goal: 'Pass B1', title: 'Move abroad', detail: 'Residence rule' })
+    await call('add_phase', { goal: 'Pass B1', name: 'Foundations' })
+    await call('add_phase', { goal: 'Pass B1', name: 'Listening' })
+    expect(goalsPage().target).toBe('2027-03-01')
+    expect(kids().map((b) => [b.type, b.text])).toEqual([
+      ['reward', 'Move abroad'],
+      ['phase', 'Foundations'],
+      ['phase', 'Listening'],
+    ])
+    const out = await call('get_goal_board', { goal: 'Pass B1' })
+    expect(out).toMatch(/Target 2027-03-01/)
+    expect(out).toMatch(/★ Move abroad — Residence rule/)
+    expect(out).toMatch(/→ Foundations: 0 of 0 done/)
+  })
+
+  it('edits and removes rewards, renames, moves and removes phases', async () => {
+    await call('add_reward', { goal: 'Pass B1', title: 'Move abroad' })
+    await call('edit_reward', { goal: 'Pass B1', reward: 'move', title: 'Move to Berlin', detail: 'Visa' })
+    expect(kids()[0]).toMatchObject({ text: 'Move to Berlin', detail: 'Visa' })
+    await call('add_phase', { goal: 'Pass B1', name: 'A' })
+    await call('add_phase', { goal: 'Pass B1', name: 'B' })
+    await call('move_phase', { goal: 'Pass B1', phase: 'B', direction: 'earlier' })
+    expect(kids().filter((b) => b.type === 'phase').map((b) => b.text)).toEqual(['B', 'A'])
+    await call('edit_phase', { goal: 'Pass B1', phase: 'A', name: 'Listening' })
+    await call('remove_phase', { goal: 'Pass B1', phase: 'B' })
+    await call('remove_reward', { goal: 'Pass B1', reward: 'Berlin' })
+    expect(kids().map((b) => b.text)).toEqual(['Listening'])
+    await expect(call('edit_phase', { goal: 'Pass B1', phase: 'nope', name: 'x' })).rejects.toThrow(/No phase matching "nope".*Listening/)
+  })
+
+  // AC-17
+  it('puts a step into a phase and takes it out', async () => {
+    await call('add_phase', { goal: 'Pass B1', name: 'Listening' })
+    await call('add_items', { items: [{ text: 'Podcast', where: 'Monday' }] })
+    await call('set_item_phase', { item: 'Podcast', goal: 'Pass B1', phase: 'Listening' })
+    const phaseId = kids()[0].id
+    expect(data().week.days.mon[0]).toMatchObject({ goalId: 'g1', phaseId })
+    await call('set_item_phase', { item: 'Podcast', phase: 'none' })
+    expect(data().week.days.mon[0].phaseId).toBeUndefined()
+  })
+
+  // AC-18, AC-20
+  it('refuses a curriculum without agreement, writes one with it, and undoes it in one step', async () => {
+    const phases = [{ name: 'Foundations', steps: [{ text: 'Verb drills', estimate: '30m' }] }, { name: 'Mock exams', steps: [{ text: 'Paper 1', estimate: '2h' }] }]
+    await expect(call('apply_curriculum', { goal: 'Pass B1', phases, confirmed: false })).rejects.toThrow(/Not added/)
+    expect(await call('apply_curriculum', { goal: 'Pass B1', phases, confirmed: true })).toMatch(/2 phases and 2 steps/)
+    const [p1, s1, p2, s2] = kids()
+    expect([p1.type, s1.phaseId, s1.minutes, p2.type, s2.phaseId]).toEqual(['phase', p1.id, 30, 'phase', p2.id])
+    expect(s1.goalId).toBe('g1')
+    await call('undo_last')
+    expect(kids()).toEqual([])
+  })
+
+  // AC-19
+  it('goal_context names the current phase and plan_goal files steps under it', async () => {
+    await call('add_phase', { goal: 'Pass B1', name: 'Foundations' })
+    expect(await call('goal_context', { goal: 'Pass B1' })).toMatch(/current phase, "Foundations"/)
+    await call('plan_goal', { goal: 'Pass B1', confirmed: true, items: [{ text: 'Verb drills', where: 'Monday' }] })
+    expect(data().week.days.mon[0].phaseId).toBe(kids()[0].id)
+  })
+
+  // AC-10
+  it('proposes this week\'s steps without placing them', async () => {
+    await call('apply_curriculum', { goal: 'Pass B1', confirmed: true, phases: [{ name: 'A', steps: [{ text: 'One' }, { text: 'Two' }] }] })
+    const before = data().week
+    expect(await call('propose_week_steps', { goal: 'Pass B1' })).toMatch(/One.*Two/)
+    expect(data().week).toBe(before)
+  })
+})
+
+describe('reward board tool guards', () => {
+  beforeEach(() => {
+    useStore.getState().addList('Goals', 'doc', { goals: true, items: [{ id: 'g1', type: 'goal', text: 'Pass B1' } as Block] })
+  })
+  it('accepts only an https cover', async () => {
+    await expect(call('set_goal_target', { goal: 'Pass B1', cover: 'javascript:alert(1)' })).rejects.toThrow(/https/)
+    await expect(call('set_goal_target', { goal: 'Pass B1', cover: 'https://x.test/a.jpg) url(https://evil' })).rejects.toThrow(/https/)
+    await call('set_goal_target', { goal: 'Pass B1', cover: 'https://images.test/b1.jpg' })
+    expect(page('Goals').items[0].src).toBe('https://images.test/b1.jpg')
+  })
+  it('caps steps per phase in a curriculum', async () => {
+    const steps = Array.from({ length: 13 }, (_, i) => ({ text: `s${i}` }))
+    await expect(call('apply_curriculum', { goal: 'Pass B1', confirmed: true, phases: [{ name: 'A', steps }] })).rejects.toThrow(/at most 12/)
+  })
+})
+
+describe('reward board review fixes', () => {
+  beforeEach(() => {
+    useStore.getState().addList('Goals', 'doc', { goals: true, items: [{ id: 'g1', type: 'goal', text: 'Pass B1' } as Block] })
+  })
+  it('keeps rewards and phases out of waiting steps', async () => {
+    await call('add_reward', { goal: 'Pass B1', title: 'Move abroad' })
+    await call('add_phase', { goal: 'Pass B1', name: 'Foundations' })
+    expect(await call('goal_context', { goal: 'Pass B1' })).toMatch(/Nothing is waiting under the goal/)
+    expect(await call('get_goals')).not.toMatch(/waiting: .*Move abroad/)
+  })
+  it('refuses an impossible target date', async () => {
+    await expect(call('set_goal_target', { goal: 'Pass B1', target: '2027-02-31' })).rejects.toThrow(/not a date/)
+  })
+  it('clears a phase from a step with no goal', async () => {
+    await call('add_items', { items: [{ text: 'Loose', where: 'Monday' }] })
+    useStore.getState().updateBlock({ kind: 'day', day: 'mon' }, data().week.days.mon[0].id, { phaseId: 'gone' })
+    expect(await call('set_item_phase', { item: 'Loose', phase: 'none' })).toMatch(/no phase/)
+    expect(data().week.days.mon[0].phaseId).toBeUndefined()
+  })
+})
+
+describe('reward board tools, more', () => {
+  beforeEach(() => {
+    useStore.getState().addList('Goals', 'doc', { goals: true, items: [{ id: 'g1', type: 'goal', text: 'Pass B1' } as Block] })
+  })
+  it('draft_curriculum asks for a target when there is none, and gives working days when there is', async () => {
+    expect(await call('draft_curriculum', { goal: 'Pass B1' })).toMatch(/No target date/)
+    await call('set_goal_target', { goal: 'Pass B1', target: '2099-01-01' })
+    expect(await call('draft_curriculum', { goal: 'Pass B1' })).toMatch(/working days/)
+  })
+  it('undoes a reward add and clears a target with none', async () => {
+    await call('add_reward', { goal: 'Pass B1', title: 'Move abroad' })
+    await call('undo_last')
+    expect(page('Goals').items[0].children ?? []).toEqual([])
+    await call('set_goal_target', { goal: 'Pass B1', target: '2099-01-01' })
+    await call('set_goal_target', { goal: 'Pass B1', target: 'none' })
+    expect(page('Goals').items[0].target).toBeUndefined()
+  })
+})

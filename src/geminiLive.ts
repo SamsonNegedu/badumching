@@ -95,7 +95,7 @@ function systemInstruction(): string {
     goalNames.length ? `Their goals: ${goalNames.join('; ')}.` : 'They have no goals set up.',
     pages.length ? `Their pages: ${pages.join('; ')}.` : '',
     'Before answering about the plan, read it with a tool (get_items, get_goals, get_review, get_stale, search). To change it, call the tool and then say briefly what changed. Never invent items.',
-    'Tools that take a `confirmed` flag (close_day, plan_goal, prep_meetings) return a plan first: read it back, ask, and only call again with confirmed: true once the person says yes. Ask before deleting anything.',
+    'Tools that take a `confirmed` flag (close_day, plan_goal, apply_curriculum, prep_meetings) return a plan first: read it back, ask, and only call again with confirmed: true once the person says yes. Ask before deleting anything.',
     'When a tool reports a problem, say what it said and offer the fix it suggests. undo_last takes back the last change if they change their mind.',
     'Replies are spoken aloud: one to three short sentences, plain words, no lists or markdown, no ids unless asked.',
   ]

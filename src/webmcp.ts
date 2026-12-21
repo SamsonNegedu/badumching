@@ -35,6 +35,7 @@ import { canHoldCalendar, holdsCalendar } from './months'
 import { formatEstimate, parseEstimate, planForward, planWorkback, prevWorkingDay, workingDaysBetween, type PlannedTask, type WorkbackCard } from './workback'
 import { plainText } from './text'
 import { DEFAULT_DAY_HOURS, blockMinutes, dayLoad, formatLoad, formatMinutes, parseMinutes, totalMinutes } from './capacity'
+import { goalBoard, weekSteps } from './board'
 import { describeBalance, goalBalance, goalById, goals as goalsOf, goalsPages, goalStats, readout, weekAlignment, weekLinks, type Goal } from './goals'
 
 /**
@@ -377,6 +378,42 @@ function describe(b: Block): string {
   const { minutes, assumed } = blockMinutes(b)
   const goal = goalById(useStore.getState().data, b.goalId)
   return `${mark} ${t}${minutes ? ` (${assumed ? '~' : ''}${formatMinutes(minutes)})` : ''}${goal ? ` [goal: ${goal.label}]` : ''}`
+}
+
+/** Goal children that are steps, not its rewards or phases. */
+const isStep = (b: Block) => b.type !== 'reward' && b.type !== 'phase'
+
+const MAX_PHASES = 8
+const MAX_PHASE_STEPS = 12
+
+/** Today as a local ISO date. */
+const todayISO = () => toISODate(new Date())
+
+/** The block a goal sits under on its page, if any; updates need it to find the goal. */
+function goalParent(g: Goal): string | undefined {
+  const page = useStore.getState().data.lists.find((l) => l.id === g.pageId)
+  const find = (blocks: Block[], parent?: string): string | undefined | null => {
+    for (const b of blocks) {
+      if (b.id === g.id) return parent
+      const hit = b.children?.length ? find(b.children, b.id) : null
+      if (hit !== null) return hit
+    }
+    return null
+  }
+  return find(page?.items ?? []) ?? undefined
+}
+
+/** A reward or phase under a goal, by its text or id; misses list what exists. */
+function childOf(g: Goal, type: 'reward' | 'phase', q: string): Block {
+  const pool = (g.block.children ?? []).filter((b) => b.type === type)
+  const lower = q.trim().toLowerCase()
+  if (!lower) throw new ToolError(`Say which ${type}.`)
+  const hits =
+    [pool.filter((b) => b.id === q.trim()), pool.filter((b) => plain(b.text).toLowerCase() === lower), lower.length >= ID_PREFIX_MIN ? pool.filter((b) => b.id.startsWith(lower)) : [], pool.filter((b) => plain(b.text).toLowerCase().includes(lower))].find((h) => h.length) ?? []
+  if (hits.length === 1) return hits[0]
+  const names = pool.map((b) => `"${plain(b.text)}"`).join(', ')
+  if (hits.length > 1) throw new ToolError(`"${q}" matches ${hits.length} ${type}s on "${g.label}": ${hits.map((b) => `"${plain(b.text)}"`).join(', ')}. Use more of the name.`)
+  throw new ToolError(`No ${type} matching "${q}" on "${g.label}". ${names ? `It has: ${names}.` : `It has no ${type}s yet.`}`)
 }
 
 /** A goal by what the user called it; misses list what exists, and none at all says how to start. */
@@ -1232,7 +1269,7 @@ const RAW_SPECS: ToolSpec[] = [
       const lines = all.map((g) => {
         const links = weekLinks(data.week, g.id)
         const items = links.map((l) => `    ${DAY_LABEL[l.day]}: ${describe(l.block).replace(/ \[goal:[^\]]*\]$/, '')} (id ${shortId(l.block.id)})`)
-        const waiting = (g.block.children ?? []).map((b) => `    waiting: ${describe(b).replace(/ \[goal:[^\]]*\]$/, '')} (id ${shortId(b.id)})`)
+        const waiting = (g.block.children ?? []).filter(isStep).map((b) => `    waiting: ${describe(b).replace(/ \[goal:[^\]]*\]$/, '')} (id ${shortId(b.id)})`)
         return `◎ ${g.name} (id ${shortId(g.id)})${pageName(g)}\n  ${readout(goalStats(data.week, data.archive, g.id))}${items.length ? '\n' + items.join('\n') : ''}${waiting.length ? '\n' + waiting.join('\n') : ''}`
       })
       const a = weekAlignment(data.week)
@@ -1322,11 +1359,18 @@ const RAW_SPECS: ToolSpec[] = [
       const lines: string[] = [`◎ ${g.label} (id ${shortId(g.id)})`]
       const item = (b: Block) => `${describe(b).replace(/ \[goal:[^\]]*\]$/, '')} (id ${shortId(b.id)})`
 
+      const board = goalBoard(data, g.id, todayISO())!
+      if (board.phases.length) {
+        const cur = board.phases.find((p) => p.id === board.current)
+        lines.push(`Phases: ${board.phases.map((p) => `${p.name} ${p.done}/${p.total}${p.id === board.current ? ' (current)' : ''}`).join(', ')}.`)
+        if (cur) lines.push(`Propose from the current phase, "${cur.name}", first; pass phase to plan_goal.`)
+      }
+      if (board.target) lines.push(`Target ${board.target} (${board.daysLeft! >= 0 ? `${board.daysLeft} days left` : `${-board.daysLeft!} days past`}).`)
       const links = weekLinks(data.week, g.id)
       lines.push(`This week: ${readout(goalStats(data.week, data.archive, g.id))}`)
       for (const l of links) lines.push(`  ${DAY_LABEL[l.day]}: ${item(l.block)}`)
 
-      const waiting = g.block.children ?? []
+      const waiting = (g.block.children ?? []).filter(isStep)
       lines.push(waiting.length ? `Waiting under the goal (not on a day yet):` : 'Nothing is waiting under the goal.')
       for (const b of waiting) lines.push(`  ${item(b)}`)
 
@@ -1369,6 +1413,7 @@ const RAW_SPECS: ToolSpec[] = [
               text: { type: 'string', description: 'The action, as agreed.' },
               where: { type: 'string', description: 'A day (Monday…Friday, Weekend, today, tomorrow), or "goal" to leave it waiting under the goal. Defaults to "goal".' },
               estimate: { type: 'string', description: 'How long it will take, such as 30m, 2h, or 1h30. Optional.' },
+              phase: { type: 'string', description: "One of the goal's phases, by name. Defaults to the current phase when the goal has phases." },
             },
             required: ['text'],
           },
@@ -1386,6 +1431,7 @@ const RAW_SPECS: ToolSpec[] = [
       const list = Array.isArray(items) ? (items as Args[]) : []
       if (!list.length) throw new ToolError('Give at least one item: { text, where?, estimate? }.')
       if (list.length > 8) throw new ToolError('At most 8 items in one plan; agree on the first 8 and add the rest separately.')
+      const current = goalBoard(useStore.getState().data, g.id, todayISO())?.current
       // Every item is checked before the first is added, so they all land or none do.
       const ready = list.map((it, i) => {
         const text = str(it.text).trim()
@@ -1395,7 +1441,16 @@ const RAW_SPECS: ToolSpec[] = [
         const est = str(it.estimate).trim()
         const minutes = est ? parseMinutes(est) : undefined
         if (est && !minutes) throw fail(`"${est}" is not a length of time; use 30m, 2h, or 1h30.`)
-        const extra = { goalId: g.id, ...(minutes ? { minutes } : {}) }
+        const ph = str(it.phase).trim()
+        let phaseId = current
+        if (ph) {
+          try {
+            phaseId = childOf(g, 'phase', ph).id
+          } catch (e) {
+            throw fail((e as Error).message)
+          }
+        }
+        const extra = { goalId: g.id, ...(minutes ? { minutes } : {}), ...(phaseId ? { phaseId } : {}) }
         const took = minutes ? ` (${formatMinutes(minutes)})` : ''
         if (!w || w === 'goal' || w === 'under the goal' || w === 'waiting') {
           return { text, extra, loc: { kind: 'list', listId: g.pageId } as Loc, parentId: g.id as string | undefined, note: `"${text}" under the goal${took}` }
@@ -1411,6 +1466,284 @@ const RAW_SPECS: ToolSpec[] = [
       })
       for (const r of ready) useStore.getState().addBlock(r.loc, esc(r.text), 'todo', r.parentId, r.extra)
       return `Added for "${g.label}": ${ready.map((r) => r.note).join('; ')}.`
+    },
+  },
+  {
+    name: 'get_goal_board',
+    description:
+      "A goal's reward board: its target date and days left, its cover, its rewards (why it matters), its phases with progress (done of total steps), the current phase, and what is on this week for it. Read this before talking about how far along a goal is.",
+    inputSchema: { type: 'object', properties: { goal: { type: 'string', description: 'The goal, by name.' } }, required: ['goal'] },
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: ({ goal }) => {
+      const g = resolveGoal(str(goal))
+      const { data } = useStore.getState()
+      const b = goalBoard(data, g.id, todayISO())!
+      const lines = [`◎ ${g.label} (id ${shortId(g.id)})`]
+      lines.push(b.target ? `Target ${b.target} · ${b.daysLeft! >= 0 ? `${b.daysLeft} days left` : `${-b.daysLeft!} days past`}` : 'No target date.')
+      if (b.cover) lines.push('Has a cover picture.')
+      lines.push(b.rewards.length ? 'Rewards:' : 'No rewards yet; add_reward says why this goal matters.')
+      for (const r of b.rewards) lines.push(`  ★ ${r.title}${r.detail ? ` — ${r.detail}` : ''} (id ${shortId(r.id)})`)
+      lines.push(b.phases.length ? 'Phases:' : 'No phases yet.')
+      for (const p of b.phases) lines.push(`  ${p.complete ? '✓' : p.id === b.current ? '→' : '·'} ${p.name}: ${p.done} of ${p.total} done (id ${shortId(p.id)})`)
+      const links = weekLinks(data.week, g.id)
+      lines.push(links.length ? `This week: ${links.map((l) => `${DAY_LABEL[l.day]} ${describe(l.block).replace(/ \[goal:[^\]]*\]$/, '')}`).join('; ')}` : 'Nothing on this week for it.')
+      return lines.join('\n')
+    },
+  },
+  {
+    name: 'set_goal_target',
+    description: 'Set or clear a goal\'s target date (YYYY-MM-DD, or "none") and its cover picture (an image URL, or "none").',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        goal: { type: 'string', description: 'The goal, by name.' },
+        target: { type: 'string', description: 'YYYY-MM-DD, or "none" to clear. Leave out to keep.' },
+        cover: { type: 'string', description: 'Image URL, or "none" to clear. Leave out to keep.' },
+      },
+      required: ['goal'],
+    },
+    execute: ({ goal, target, cover }) => {
+      const g = resolveGoal(str(goal))
+      const patch: Partial<Block> = {}
+      const t = str(target).trim()
+      if (t) {
+        if (t.toLowerCase() === 'none') patch.target = undefined
+        else if (/^\d{4}-\d{2}-\d{2}$/.test(t) && toISODate(parseISODate(t)) === t) patch.target = t
+        else throw new ToolError(`"${t}" is not a date; use YYYY-MM-DD or "none".`)
+      }
+      const c = str(cover).trim()
+      if (c) {
+        if (c.toLowerCase() === 'none') patch.src = undefined
+        else if (/^https:\/\/[^\s"'()\\]+$/i.test(c)) patch.src = c
+        else throw new ToolError('The cover must be an https:// image address, or "none".')
+      }
+      if (!Object.keys(patch).length) throw new ToolError('Give a target, a cover, or both.')
+      useStore.getState().updateBlock({ kind: 'list', listId: g.pageId }, g.id, patch, goalParent(g))
+      return `Updated "${g.label}": ${[t && `target ${patch.target ?? 'cleared'}`, c && `cover ${patch.src ? 'set' : 'cleared'}`].filter(Boolean).join(', ')}.`
+    },
+  },
+  {
+    name: 'add_reward',
+    description: 'Add a reward to a goal: what reaching it brings, with an optional one-line why.',
+    inputSchema: {
+      type: 'object',
+      properties: { goal: { type: 'string' }, title: { type: 'string', description: 'The reward, short.' }, detail: { type: 'string', description: 'One line on why it matters. Optional.' } },
+      required: ['goal', 'title'],
+    },
+    execute: ({ goal, title, detail }) => {
+      const g = resolveGoal(str(goal))
+      const t = str(title).trim()
+      if (!t) throw new ToolError('Give the reward a title.')
+      const d = str(detail).trim()
+      useStore.getState().addBlock({ kind: 'list', listId: g.pageId }, esc(t), 'reward', g.id, d ? { detail: d } : {})
+      return `Added reward "${t}" to "${g.label}".`
+    },
+  },
+  {
+    name: 'edit_reward',
+    description: "Change a goal's reward: its title, its one-line why, or both.",
+    inputSchema: {
+      type: 'object',
+      properties: { goal: { type: 'string' }, reward: { type: 'string', description: 'The reward, by title or id.' }, title: { type: 'string' }, detail: { type: 'string', description: 'New why; "none" clears it.' } },
+      required: ['goal', 'reward'],
+    },
+    execute: ({ goal, reward, title, detail }) => {
+      const g = resolveGoal(str(goal))
+      const r = childOf(g, 'reward', str(reward))
+      const patch: Partial<Block> = {}
+      const t = str(title).trim()
+      if (t) patch.text = esc(t)
+      const d = str(detail).trim()
+      if (d) patch.detail = d.toLowerCase() === 'none' ? undefined : d
+      if (!Object.keys(patch).length) throw new ToolError('Give a new title, detail, or both.')
+      useStore.getState().updateBlock({ kind: 'list', listId: g.pageId }, r.id, patch, g.id)
+      return `Updated reward "${plain(r.text)}" on "${g.label}".`
+    },
+  },
+  {
+    name: 'remove_reward',
+    description: 'Remove a reward from a goal.',
+    inputSchema: { type: 'object', properties: { goal: { type: 'string' }, reward: { type: 'string' } }, required: ['goal', 'reward'] },
+    annotations: { consequentialHint: true },
+    execute: ({ goal, reward }) => {
+      const g = resolveGoal(str(goal))
+      const r = childOf(g, 'reward', str(reward))
+      useStore.getState().deleteBlock({ kind: 'list', listId: g.pageId }, r.id, g.id)
+      return `Removed reward "${plain(r.text)}" from "${g.label}". undo_last brings it back.`
+    },
+  },
+  {
+    name: 'add_phase',
+    description: 'Add a phase (a stage on the way) to a goal, at the end of its phases.',
+    inputSchema: { type: 'object', properties: { goal: { type: 'string' }, name: { type: 'string' } }, required: ['goal', 'name'] },
+    execute: ({ goal, name }) => {
+      const g = resolveGoal(str(goal))
+      const n = str(name).trim()
+      if (!n) throw new ToolError('Give the phase a name.')
+      useStore.getState().addBlock({ kind: 'list', listId: g.pageId }, esc(n), 'phase', g.id)
+      return `Added phase "${n}" to "${g.label}".`
+    },
+  },
+  {
+    name: 'edit_phase',
+    description: "Rename one of a goal's phases.",
+    inputSchema: { type: 'object', properties: { goal: { type: 'string' }, phase: { type: 'string' }, name: { type: 'string' } }, required: ['goal', 'phase', 'name'] },
+    execute: ({ goal, phase, name }) => {
+      const g = resolveGoal(str(goal))
+      const p = childOf(g, 'phase', str(phase))
+      const n = str(name).trim()
+      if (!n) throw new ToolError('Give the new name.')
+      useStore.getState().updateBlock({ kind: 'list', listId: g.pageId }, p.id, { text: esc(n) }, g.id)
+      return `Renamed phase "${plain(p.text)}" to "${n}".`
+    },
+  },
+  {
+    name: 'move_phase',
+    description: "Move one of a goal's phases earlier or later in its order.",
+    inputSchema: {
+      type: 'object',
+      properties: { goal: { type: 'string' }, phase: { type: 'string' }, direction: { type: 'string', enum: ['earlier', 'later'] } },
+      required: ['goal', 'phase', 'direction'],
+    },
+    execute: ({ goal, phase, direction }) => {
+      const g = resolveGoal(str(goal))
+      const p = childOf(g, 'phase', str(phase))
+      const later = str(direction) === 'later'
+      const kids = g.block.children ?? []
+      const at = kids.indexOf(p)
+      const step = later ? 1 : -1
+      let j = at + step
+      while (j >= 0 && j < kids.length && kids[j].type !== 'phase') j += step
+      if (j < 0 || j >= kids.length) return `"${plain(p.text)}" is already the ${later ? 'last' : 'first'} phase.`
+      useStore.getState().shiftBlock({ kind: 'list', listId: g.pageId }, p.id, j - at, g.id)
+      return `Moved phase "${plain(p.text)}" ${later ? 'later' : 'earlier'}.`
+    },
+  },
+  {
+    name: 'remove_phase',
+    description: "Remove one of a goal's phases. Its steps stay, with no phase.",
+    inputSchema: { type: 'object', properties: { goal: { type: 'string' }, phase: { type: 'string' } }, required: ['goal', 'phase'] },
+    annotations: { consequentialHint: true },
+    execute: ({ goal, phase }) => {
+      const g = resolveGoal(str(goal))
+      const p = childOf(g, 'phase', str(phase))
+      useStore.getState().deleteBlock({ kind: 'list', listId: g.pageId }, p.id, g.id)
+      return `Removed phase "${plain(p.text)}" from "${g.label}"; its steps keep their goal and count under no phase. undo_last brings it back.`
+    },
+  },
+  {
+    name: 'set_item_phase',
+    description: 'Put a step into one of its goal\'s phases, or "none" to take it out. A step with no goal joins the phase\'s goal.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        item: { type: 'string', description: 'The step, by text or id.' },
+        where: { type: 'string', description: 'Day or page it sits on, if needed.' },
+        goal: { type: 'string', description: 'The goal, when the step has none yet.' },
+        phase: { type: 'string', description: 'The phase, by name or id, or "none".' },
+      },
+      required: ['item', 'phase'],
+    },
+    execute: ({ item, where, goal, phase }) => {
+      const f = findItem(str(item), str(where) || undefined)
+      const q = str(phase).trim()
+      if (q.toLowerCase() === 'none') {
+        useStore.getState().updateBlock(f.ref.loc, f.ref.id, { phaseId: undefined }, f.ref.parentId)
+        return `"${plain(f.block.text)}" is in no phase now.`
+      }
+      const { data } = useStore.getState()
+      const g = f.block.goalId ? goalById(data, f.block.goalId) : str(goal) ? resolveGoal(str(goal)) : undefined
+      if (!g) throw new ToolError(`"${plain(f.block.text)}" serves no goal; say which goal.`)
+      const p = childOf(g, 'phase', q)
+      useStore.getState().updateBlock(f.ref.loc, f.ref.id, { phaseId: p.id, goalId: g.id }, f.ref.parentId)
+      return `"${plain(f.block.text)}" is in phase "${plain(p.text)}" of "${g.label}".`
+    },
+  },
+  {
+    name: 'draft_curriculum',
+    description:
+      "Everything needed to draft a goal's curriculum: its target and days left, existing phases and steps, and free hours per weekday. Read this, then propose phases (3–6) each with concrete steps and estimates, show them to the user, and write them with apply_curriculum only after they agree.",
+    inputSchema: { type: 'object', properties: { goal: { type: 'string' } }, required: ['goal'] },
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: ({ goal }) => {
+      const g = resolveGoal(str(goal))
+      const { data } = useStore.getState()
+      const b = goalBoard(data, g.id, todayISO())!
+      const lines = [`◎ ${g.label}`, b.target ? `Target ${b.target} (${b.daysLeft} days, ${workingDaysBetween(todayISO(), b.target)} working days).` : 'No target date: ask the user for one, then set_goal_target.']
+      lines.push(b.phases.length ? `Existing phases: ${b.phases.map((p) => `${p.name} (${p.done}/${p.total})`).join('; ')}.` : 'No phases yet.')
+      const capacity = (data.settings.dayHours ?? DEFAULT_DAY_HOURS) * 60
+      lines.push(`A day holds ${formatMinutes(capacity)}; leave room for other work.`)
+      lines.push('Next: propose phases in order, each with 2–6 steps (text + estimate such as 30m or 1h30). Show the list, ask, and call apply_curriculum with exactly that and confirmed: true once they agree.')
+      return lines.join('\n')
+    },
+  },
+  {
+    name: 'apply_curriculum',
+    description: "Write an agreed curriculum to a goal: phases in order, each with its steps (linked to the goal and the phase, waiting under the goal). Only after the user saw the exact list and agreed; refused otherwise.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        goal: { type: 'string' },
+        phases: {
+          type: 'array',
+          description: 'At most 8 phases.',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              steps: { type: 'array', items: { type: 'object', properties: { text: { type: 'string' }, estimate: { type: 'string' } }, required: ['text'] } },
+            },
+            required: ['name'],
+          },
+        },
+        confirmed: { type: 'boolean', description: 'true only after the user agreed to this exact list.' },
+      },
+      required: ['goal', 'phases', 'confirmed'],
+    },
+    annotations: { consequentialHint: true },
+    execute: ({ goal, phases, confirmed }) => {
+      if (confirmed !== true) throw new ToolError('Not added. Show the user the exact phases and steps first, ask, and call again with confirmed: true once they agree.')
+      const g = resolveGoal(str(goal))
+      const list = Array.isArray(phases) ? (phases as Args[]) : []
+      if (!list.length) throw new ToolError('Give at least one phase: { name, steps? }.')
+      if (list.length > MAX_PHASES) throw new ToolError(`At most ${MAX_PHASES} phases at once.`)
+      const blocks: Block[] = []
+      let count = 0
+      for (const [i, ph] of list.entries()) {
+        const name = str(ph.name).trim()
+        if (!name) throw new ToolError(`Phase ${i + 1} needs a name. Nothing was added.`)
+        const phaseBlock = newBlock('phase', esc(name))
+        blocks.push(phaseBlock)
+        const stepList = Array.isArray(ph.steps) ? (ph.steps as Args[]) : []
+        if (stepList.length > MAX_PHASE_STEPS) throw new ToolError(`"${name}" has ${stepList.length} steps; at most ${MAX_PHASE_STEPS} a phase. Nothing was added.`)
+        for (const st of stepList) {
+          const text = str(st.text).trim()
+          if (!text) throw new ToolError(`A step in "${name}" has no text. Nothing was added.`)
+          const est = str(st.estimate).trim()
+          const minutes = est ? parseMinutes(est) : undefined
+          if (est && !minutes) throw new ToolError(`"${est}" in "${name}" is not a length of time; use 30m, 2h, or 1h30. Nothing was added.`)
+          blocks.push({ ...newBlock('todo', esc(text)), goalId: g.id, phaseId: phaseBlock.id, ...(minutes ? { minutes } : {}) })
+          count++
+        }
+      }
+      useStore.getState().insertBlocks({ kind: 'list', listId: g.pageId }, undefined, blocks, g.id, false)
+      return `Added ${list.length} phase${list.length === 1 ? '' : 's'} and ${count} step${count === 1 ? '' : 's'} to "${g.label}". One undo_last removes them all.`
+    },
+  },
+  {
+    name: 'propose_week_steps',
+    description:
+      "The goal's steps that belong on this week if it is to finish by its target: open steps in phase order, spread evenly back from the target. Only a proposal: show them, and place the ones the user picks with move_item.",
+    inputSchema: { type: 'object', properties: { goal: { type: 'string' } }, required: ['goal'] },
+    annotations: { readOnlyHint: true, untrustedContentHint: true },
+    execute: ({ goal }) => {
+      const g = resolveGoal(str(goal))
+      const { data } = useStore.getState()
+      const monday = parseISODate(data.week.start)
+      const end = toISODate(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6))
+      const steps = weekSteps(data, g.id, todayISO(), end)
+      if (!steps.length) return `Nothing from "${g.label}" needs to land this week.`
+      return `For "${g.label}" this week: ${steps.map((s) => `${describe(s).replace(/ \[goal:[^\]]*\]$/, '')} (id ${shortId(s.id)})`).join('; ')}. Ask which to place and on which day, then move_item.`
     },
   },
   {

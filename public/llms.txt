@@ -14,6 +14,11 @@ In browsers with WebMCP, the page registers these tools on document.modelContext
   goal_balance (where a week's finished time went per goal, and which goals got nothing),
   goal_context (one goal's week, waiting list, past weeks and free hours, to propose next steps from),
   plan_goal (add the agreed next steps, linked; refused until the user has confirmed the exact list);
+- Reward board: get_goal_board (target, days left, rewards, phases with progress, current phase),
+  set_goal_target (target date and https cover), add_reward, edit_reward, remove_reward,
+  add_phase, edit_phase, move_phase, remove_phase, set_item_phase (put a step in a phase),
+  draft_curriculum (context to propose phases and steps), apply_curriculum (write the agreed curriculum;
+  refused until confirmed), propose_week_steps (this week's share of steps toward the target, not placed);
 - Triage: get_stale (open to-dos carried over week after week, longest first, with room today; walk through them
   with move_item, complete_item and delete_item)
   add_items takes a goal for each item too. Goals are Goal blocks on any page marked "Use for goals"; more than one page can be,
