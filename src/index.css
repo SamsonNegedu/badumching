@@ -6883,3 +6883,12 @@ kbd.key {
 .min-chip { flex: none; min-height: 28px; padding: 2px 8px; border-radius: 999px; border: 1px dashed var(--border-strong); background: transparent; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
 .min-chip.on { border-style: solid; color: var(--text); }
 @media (pointer: coarse) { .min-chip { min-height: 44px; } }
+.review-goalweek { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 16px; }
+.rg-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rg-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 36px; }
+.rg-meta { color: var(--muted); font-size: 13.5px; }
+.rg-row .ghost-btn { margin-left: auto; }
+.rg-warn { margin: 0; font-weight: 600; }
+.rg-moods p { margin: 2px 0; color: var(--muted); }
+.rg-note span { font-variant-numeric: tabular-nums; margin-right: 6px; }
+.rg-note { font-family: var(--body-serif); font-style: italic; }
