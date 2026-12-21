@@ -1009,6 +1009,22 @@ export function Sidebar() {
               </label>
             ))}
             <p className="settings-note">Clear a day's time for no goal time that day. Nothing about goals interrupts work hours.</p>
+            <div className="theme-seg" role="group" aria-label="Reminders at goal time and check-in time">
+              <button className={settings.reminders ? '' : 'active'} onClick={() => setSchedule({ reminders: false })}>
+                No reminders
+              </button>
+              <button
+                className={settings.reminders ? 'active' : ''}
+                onClick={async () => {
+                  if (typeof Notification === 'undefined') return
+                  const ok = Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted'
+                  setSchedule({ reminders: ok })
+                }}
+              >
+                Remind me
+              </button>
+            </div>
+            {settings.reminders && <p className="settings-note">While the app is open or installed and running. Nothing during work hours.</p>}
           </div>
           <div className="settings-group">
             <div className="panel-title">Checked off</div>

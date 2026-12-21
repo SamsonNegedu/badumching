@@ -267,6 +267,8 @@ export interface Settings {
   weekendHours?: number
   /** Goal time per day as HH:MM; '' means none that day; absent → the default (src/schedule.ts). */
   goalTimes?: Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'weekend', string>>
+  /** Notifications at goal time and check-in time while the app is open. */
+  reminders?: boolean
   /** Working hours on weekdays, HH:MM; no goal nudges inside them. */
   workHours?: { start: string; end: string }
   /** The one goals page from before pages carried `goals` themselves; still counts as a goals page. */

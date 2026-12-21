@@ -26,6 +26,7 @@ import { hasHeavyImages, slimEmbedded } from './covers'
 import { pendingReview, toISODate } from './week'
 import { isReviewSnoozed } from './review'
 import { ACCENTS, isHexColor } from './components/Sidebar'
+import { dueReminders } from './reminders'
 
 /** The orange of the app icon; the tab icon uses it too. The in-app mark keeps following the accent. */
 const BRAND = '#f97316'
@@ -66,6 +67,29 @@ export default function App() {
     if (!signInLinkError) return
     const { notify, requestPanel } = useStore.getState()
     notify('That sign-in link has expired or was already used. Send a new one.', { label: 'Sign in', run: () => requestPanel('sync') })
+  }, [])
+
+  // Goal-time and check-in reminders, each once a day, checked every minute while the app is open.
+  useEffect(() => {
+    const SENT = 'badumching:reminders-sent'
+    const tick = () => {
+      if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+      const sent = new Set<string>(JSON.parse(localStorage.getItem(SENT) ?? '[]') as string[])
+      for (const r of dueReminders(useStore.getState().data, new Date())) {
+        if (sent.has(r.key)) continue
+        sent.add(r.key)
+        const n = new Notification(r.title, { body: r.body, tag: r.key })
+        n.onclick = () => {
+          window.focus()
+          useStore.getState().setView({ name: 'today' })
+          n.close()
+        }
+      }
+      localStorage.setItem(SENT, JSON.stringify([...sent].slice(-20)))
+    }
+    tick()
+    const t = setInterval(tick, 60_000)
+    return () => clearInterval(t)
   }, [])
 
   // Multi-block selection clears on Escape or any click away from the handles/menus.
