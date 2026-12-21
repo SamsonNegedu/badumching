@@ -159,4 +159,6 @@
 | AC-33, AC-36, AC-37 (chip), AC-42, AC-43, AC-44, AC-97 | #21 | src/daily.test.ts; webmcp.test.ts "daily tools"; Today screen, smallest-version tick and check-in observed |
 | AC-38, AC-98 (tool text only), AC-40, AC-41, AC-45, AC-46, AC-99 | gap: board UI, close_day, review mood pattern | follow-up |
 | AC-11, AC-76, AC-92, AC-99 | #22 | src/goalReview.test.ts; review panel observed (per-goal done/missed, moods, week's notes) |
+| AC-57 (tick spring), AC-59 (quiet day), AC-62, AC-63, AC-64, AC-66 | #23 | observed at 1366×1024 (two panes), 820×1180 (two day columns), 390 dark; ⌥T/⌥W/⌥B |
+| AC-67 | gap: upstream removed the PWA on purpose (public/sw.js is a kill switch); needs a decision before re-adding |
 | AC-56 | #18 | DESIGN.md "The Reward Board Rule" |

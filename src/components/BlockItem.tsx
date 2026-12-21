@@ -1036,10 +1036,17 @@ export function BlockItem({ block, siblings, loc, parentId, footer, hideChildren
         {block.type === 'todo' && (
           <button
             className="check"
+            onAnimationEnd={(e) => e.currentTarget.classList.remove('ticked')}
             disabled={readOnly}
             aria-label={block.done ? 'Mark not done' : 'Mark done'}
             onClick={(e) => {
               if (e.shiftKey || e.metaKey || e.ctrlKey || !loc) return
+              if (!block.done) {
+                const el = e.currentTarget
+                el.classList.remove('ticked')
+                void el.offsetWidth
+                el.classList.add('ticked')
+              }
               // Part of a selection: one checkbox speaks for all of them.
               if (isSelected && selected.length > 1) setDoneMany(selected, !block.done)
               else updateBlock(loc, block.id, { done: !block.done, minDone: undefined }, parentId)

@@ -6892,3 +6892,27 @@ kbd.key {
 .rg-moods p { margin: 2px 0; color: var(--muted); }
 .rg-note span { font-variant-numeric: tabular-nums; margin-right: 6px; }
 .rg-note { font-family: var(--body-serif); font-style: italic; }
+
+/* ————— tablets, installed app, motion ————— */
+/* iPad portrait: two day cards a row, Notes full width. */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .week-grid { grid-template-columns: repeat(6, 1fr); }
+  .day-card, .day-card.weekend { grid-column: span 3; }
+  .day-card.notes { grid-column: span 6; }
+}
+/* Landscape iPad and up: the goal board beside Today; a tick on the right moves the path on the left. */
+.today-split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 8px; height: 100%; }
+.today-split > * { min-height: 0; overflow: auto; }
+.today-split .today-view { margin: 0; max-width: none; }
+.today-board .goal-board { padding-top: 24px; }
+/* A short spring on the box when a to-do is ticked; none under reduced motion. */
+@keyframes tick-spring {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.22); }
+  70% { transform: scale(0.94); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .check.ticked { animation: tick-spring 320ms cubic-bezier(0.3, 1.4, 0.5, 1); }
+}
+.today-split .goal-strip, .today-board .gb-back { display: none; }

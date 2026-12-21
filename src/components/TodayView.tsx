@@ -8,6 +8,8 @@ import { toISODate } from '../week'
 import type { DayKey, Mood } from '../types'
 import { TodoSection } from './TodoSection'
 import { GoalStrip } from './WeekView'
+import { GoalBoardView } from './GoalBoardView'
+import { useMedia } from './useMedia'
 
 const DAY_NAME: Record<Exclude<DayKey, 'notes'>, string> = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', weekend: 'the weekend' }
 const MOODS: [Mood, string][] = [
@@ -24,12 +26,15 @@ export function TodayView() {
     return () => clearInterval(t)
   }, [])
   const data = useStore((s) => s.data)
+  const wide = useMedia('(min-width: 1024px) and (orientation: landscape)')
   const day = dayKeyOf(now)
   const live = toISODate(now) >= data.week.start
   const hours = day === 'weekend' ? (data.settings.weekendHours ?? data.settings.dayHours ?? DEFAULT_DAY_HOURS) : (data.settings.dayHours ?? DEFAULT_DAY_HOURS)
   const missed = live ? missedCheckin(data, day) : undefined
 
-  return (
+  const assistantOpen = useStore((s) => s.assistantOpen)
+  const goal = wide && !assistantOpen ? activeGoal(data, toISODate(now)) : undefined
+  const today = (
     <div className="today-view">
       <header className="today-head">
         <h1>Today</h1>
@@ -37,12 +42,28 @@ export function TodayView() {
       </header>
       <GoalStrip />
       {live ? (
-        <TodoSection title={DAY_NAME[day]} blocks={data.week.days[day]} loc={{ kind: 'day', day }} capacity={hours * 60} className="today-list" />
+        <TodoSection
+          title={DAY_NAME[day]}
+          blocks={data.week.days[day]}
+          loc={{ kind: 'day', day }}
+          capacity={hours * 60}
+          className="today-list"
+          hint="A quiet day. Add one small step toward a goal, or take the rest."
+        />
       ) : (
         <p className="today-empty">Next week is up already. Plan it on This Week.</p>
       )}
       {missed && <Checkin day={missed} label={`How did ${DAY_NAME[missed]} go?`} />}
       {live && checkinDue(data.settings, day, clockOf(now)) && <Checkin day={day} label="How did today go?" />}
+    </div>
+  )
+  if (!goal) return today
+  return (
+    <div className="today-split">
+      <div className="today-board">
+        <GoalBoardView goalId={goal.id} />
+      </div>
+      {today}
     </div>
   )
 }
