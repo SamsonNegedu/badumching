@@ -1499,7 +1499,7 @@ const RAW_SPECS: ToolSpec[] = [
       lines.push(b.rewards.length ? 'Rewards:' : 'No rewards yet; add_reward says why this goal matters.')
       for (const r of b.rewards) lines.push(`  ★ ${r.title}${r.detail ? ` — ${r.detail}` : ''} (id ${shortId(r.id)})`)
       lines.push(b.phases.length ? 'Phases:' : 'No phases yet.')
-      for (const p of b.phases) lines.push(`  ${p.complete ? '✓' : p.id === b.current ? '→' : '·'} ${p.name}: ${p.done} of ${p.total} done (id ${shortId(p.id)})`)
+      for (const p of b.phases) lines.push(`  ${p.parent ? '  ' : ''}${p.complete ? '✓' : p.id === b.current ? '→' : '·'} ${p.name}: ${p.done} of ${p.total} done (id ${shortId(p.id)})`)
       const links = weekLinks(data.week, g.id)
       lines.push(links.length ? `This week: ${links.map((l) => `${DAY_LABEL[l.day]} ${describe(l.block).replace(/ \[goal:[^\]]*\]$/, '')}`).join('; ')}` : 'Nothing on this week for it.')
       for (const h of goalHabits(data, g.id)) lines.push(`Habit: ${h.name}, ${h.done} of ${h.total} this week.`)
@@ -1598,14 +1598,20 @@ const RAW_SPECS: ToolSpec[] = [
   },
   {
     name: 'add_phase',
-    description: 'Add a phase (a stage on the way) to a goal, at the end of its phases.',
-    inputSchema: { type: 'object', properties: { goal: { type: 'string' }, name: { type: 'string' } }, required: ['goal', 'name'] },
-    execute: ({ goal, name }) => {
+    description: 'Add a phase (a stage on the way) to a goal, at the end of its phases. Give a parent phase to nest it one level inside a group (a semester, a milestone, a training block), for large goals.',
+    inputSchema: {
+      type: 'object',
+      properties: { goal: { type: 'string' }, name: { type: 'string' }, parent: { type: 'string', description: 'The group phase, by name or id, to put it inside. Optional.' } },
+      required: ['goal', 'name'],
+    },
+    execute: ({ goal, name, parent }) => {
       const g = resolveGoal(str(goal))
       const n = str(name).trim()
       if (!n) throw new ToolError('Give the phase a name.')
-      useStore.getState().addBlock({ kind: 'list', listId: g.pageId }, esc(n), 'phase', g.id)
-      return `Added phase "${n}" to "${g.label}".`
+      const p = str(parent).trim() ? childOf(g, 'phase', str(parent)) : undefined
+      if (p?.phaseParent) throw new ToolError(`"${plain(p.text)}" is already inside a group; groups go one level deep.`)
+      useStore.getState().addBlock({ kind: 'list', listId: g.pageId }, esc(n), 'phase', g.id, p ? { phaseParent: p.id } : {})
+      return p ? `Added phase "${n}" inside "${plain(p.text)}".` : `Added phase "${n}" to "${g.label}".`
     },
   },
   {

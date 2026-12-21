@@ -42,6 +42,8 @@ export interface Block {
   src?: string
   /** A goal's vision board item: an image (with `src`) or a quote (text). Lives among the goal's children. */
   vision?: boolean
+  /** Phases only: the phase this one sits inside (a group such as a semester or a milestone); one level deep. */
+  phaseParent?: string
   /** Tables: cell HTML, row by row. */
   rows?: string[][]
   /** Tables: the first row is a header. */

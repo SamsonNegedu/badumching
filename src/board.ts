@@ -39,6 +39,10 @@ export interface Phase {
   minutesLeft: number
   /** What finishing this phase earns, if anything. */
   reward?: Reward
+  /** The group this phase sits in, if any. */
+  parent?: string
+  /** Its sub-phases, by id, when it is a group; a group's counts include theirs. */
+  subs: string[]
 }
 
 export interface Board {
@@ -53,7 +57,7 @@ export interface Board {
   vision: VisionItem[]
   /** Steps done over steps in all phases, 0–1. */
   progress: number
-  /** The first phase with unfinished steps, else the first with none yet. */
+  /** The first unfinished phase without sub-phases, in order. */
   current?: string
 }
 
@@ -94,21 +98,40 @@ export function goalBoard(data: AppData, goalId: string, today: string): Board |
   const rewards: Reward[] = kids
     .filter((b) => b.type === 'reward')
     .map((b) => ({ id: b.id, title: plainText(b.text).trim(), detail: b.detail, src: b.src, phaseId: b.phaseId }))
-  const phases = kids
-    .filter((b) => b.type === 'phase')
-    .map((b) => {
-      const list = steps.get(b.id) ?? []
-      const done = list.filter((s) => s.done).length
-      return {
-        id: b.id,
-        name: plainText(b.text).trim(),
-        done,
-        total: list.length,
-        complete: list.length > 0 && done === list.length,
-        minutesLeft: list.filter((s) => !s.done).reduce((n, s) => n + (s.minutes ?? 0), 0),
-        reward: rewards.find((r) => r.phaseId === b.id),
-      }
-    })
+  const blocks = kids.filter((b) => b.type === 'phase')
+  // One level of groups: a parent that is missing or itself nested makes the phase top-level.
+  const tops = blocks.filter((b) => !b.phaseParent || !blocks.some((p) => p.id === b.phaseParent && !p.phaseParent))
+  const subsOf = (id: string) => blocks.filter((b) => b.phaseParent === id && !tops.includes(b))
+  const own = (b: Block): Phase => {
+    const list = steps.get(b.id) ?? []
+    const done = list.filter((s) => s.done).length
+    return {
+      id: b.id,
+      name: plainText(b.text).trim(),
+      done,
+      total: list.length,
+      complete: list.length > 0 && done === list.length,
+      minutesLeft: list.filter((s) => !s.done).reduce((n, s) => n + (s.minutes ?? 0), 0),
+      reward: rewards.find((r) => r.phaseId === b.id),
+      subs: [],
+    }
+  }
+  const phases: Phase[] = []
+  for (const t of tops) {
+    const subs = subsOf(t.id).map((s) => ({ ...own(s), parent: t.id }))
+    const g = own(t)
+    if (subs.length) {
+      const ownDone = g.total === 0 || g.complete
+      g.subs = subs.map((s) => s.id)
+      g.done += subs.reduce((n, s) => n + s.done, 0)
+      g.total += subs.reduce((n, s) => n + s.total, 0)
+      g.minutesLeft += subs.reduce((n, s) => n + s.minutesLeft, 0)
+      g.complete = ownDone && subs.every((s) => s.complete)
+    }
+    phases.push(g, ...subs)
+  }
+  // Leaves carry the work: a group's progress is its sub-phases'.
+  const leaves = phases.filter((p) => !p.subs.length)
   const target = g.block.target
   return {
     id: g.id,
@@ -120,9 +143,9 @@ export function goalBoard(data: AppData, goalId: string, today: string): Board |
     phases,
     vision: kids.filter((b) => b.vision).map((b) => (b.src ? { id: b.id, src: b.src } : { id: b.id, quote: plainText(b.text).trim() })),
     // Each phase counts the same, so empty later phases keep the ring honest.
-    progress: phases.length ? phases.reduce((n, p) => n + (p.total ? p.done / p.total : 0), 0) / phases.length : 0,
+    progress: leaves.length ? leaves.reduce((n, p) => n + (p.total ? p.done / p.total : 0), 0) / leaves.length : 0,
     // The first phase not yet finished, in order: an empty one is not started, so work added further on never jumps past it.
-    current: phases.find((p) => !p.complete)?.id,
+    current: leaves.find((p) => !p.complete)?.id,
   }
 }
 
@@ -165,6 +188,8 @@ export const STARTERS = {
   Exam: ['Foundations', 'Practice', 'Mock exams', 'Exam week'],
   Certification: ['Core material', 'Hands-on labs', 'Practice tests', 'Book and sit'],
   Degree: ['Current modules', 'Next modules', 'Final project', 'Graduate'],
+  Project: ['Define', 'Milestone 1', 'Milestone 2', 'Launch'],
+  'Training plan': ['Base', 'Build', 'Peak', 'Taper and race'],
 } as const
 
 /** The id of the block that holds `id` among `blocks`, undefined at the top level or when absent. */

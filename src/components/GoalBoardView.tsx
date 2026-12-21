@@ -116,16 +116,24 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
     setGoal({ achieved: today, paused: undefined })
     celebrateGoal(goal.name, board.rewards[0]?.title, seedOf(goal.id))
   }
+  /** Swap a phase with its neighbour among phases at the same level (top-level, or inside the same group). */
   const movePhase = (id: string, dir: -1 | 1) => {
-    const phases = kids.filter((b) => b.type === 'phase')
+    const level = kids.find((b) => b.id === id)?.phaseParent
+    const phases = kids.filter((b) => b.type === 'phase' && b.phaseParent === level)
     const i = phases.findIndex((b) => b.id === id)
     const j = i + dir
     if (i < 0 || j < 0 || j >= phases.length) return
     const order = [...phases]
     ;[order[i], order[j]] = [order[j], order[i]]
     let k = 0
-    setGoal({ children: kids.map((b) => (b.type === 'phase' ? order[k++] : b)) })
+    setGoal({ children: kids.map((b) => (b.type === 'phase' && b.phaseParent === level ? order[k++] : b)) })
   }
+  /** Deleting a group keeps its sub-phases, moved out to the top level. */
+  const removePhase = (id: string) => {
+    setGoal({ children: kids.filter((b) => b.id !== id).map((b) => (b.phaseParent === id ? { ...b, phaseParent: undefined } : b)) })
+    setOpen(null)
+  }
+  const large = board.phases.length > 6 || board.phases.some((p) => p.subs.length > 0)
   const starter = (key: keyof typeof STARTERS) => insertBlocks(loc, undefined, STARTERS[key].map((name) => newBlock('phase', esc(name))), goal.id, false)
 
   const status = goal.block.achieved
@@ -223,30 +231,25 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
             </div>
             {board.phases.length > 0 && shown ? (
               <>
-                <ol className="gb2-phases">
-                  {board.phases.map((p, i) => (
-                    <li key={p.id}>
-                      <button
-                        className={'gb2-phase' + (p.id === shown.id ? ' open' : '') + (p.id === board.current ? ' now' : '') + (p.complete ? ' done' : '')}
-                        aria-pressed={p.id === shown.id}
-                        onClick={() => setOpen(p.id)}
-                      >
-                        <span className="gb2-phase-top">
-                          <span>
-                            {i + 1}
-                            {p.id === board.current ? ' · Now' : p.complete ? ' · Done' : ''}
-                          </span>
-                          <span>{p.total ? `${p.done} / ${p.total}` : 'No steps'}</span>
-                        </span>
-                        <span className="gb2-phase-name">{p.name}</span>
-                        <span className="gb2-bar" aria-hidden="true">
-                          <span style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} />
-                        </span>
-                        {p.reward && <span className="gb2-phase-reward">{p.complete ? 'Earned' : 'Unlocks'} {p.reward.title}</span>}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
+                {large ? (
+                  <>
+                    <Timeline board={board} />
+                    <div className="gb2-rail-layout">
+                      <PathRail board={board} shown={shown.id} onPick={setOpen} />
+                      <PhasePanel
+                        key={shown.id}
+                        board={board}
+                        phaseId={shown.id}
+                        goalId={goal.id}
+                        goalLoc={loc}
+                        onMove={(dir) => movePhase(shown.id, dir)}
+                        onRemove={() => removePhase(shown.id)}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <PathCards board={board} shown={shown.id} onPick={setOpen} />
                 <PhasePanel
                   key={shown.id}
                   board={board}
@@ -254,11 +257,10 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
                   goalId={goal.id}
                   goalLoc={loc}
                   onMove={(dir) => movePhase(shown.id, dir)}
-                  onRemove={() => {
-                    deleteBlock(loc, shown.id, goal.id)
-                    setOpen(null)
-                  }}
+                  onRemove={() => removePhase(shown.id)}
                 />
+                  </>
+                )}
               </>
             ) : (
               <div className="gb2-card gb2-empty-path">
@@ -373,7 +375,7 @@ function PhasePanel({ board, phaseId, goalId, goalLoc, onMove, onRemove }: { boa
   const index = board.phases.findIndex((p) => p.id === phaseId)
   const steps = phaseSteps(data, phaseId)
   const past = pastPhaseSteps(data, phaseId)
-  const others = board.phases.filter((p) => p.id !== phaseId)
+  const others = board.phases.filter((p) => p.id !== phaseId && !p.subs.length)
 
   const add = () => {
     const t = text.trim()
@@ -404,6 +406,7 @@ function PhasePanel({ board, phaseId, goalId, goalLoc, onMove, onRemove }: { boa
             }}
           />
           <div className="gb2-sub">
+            {phase.subs.length ? `${phase.subs.length} phases · ` : ''}
             {phase.total ? `${phase.done} of ${phase.total} done` : 'No steps yet'}
             {phase.minutesLeft ? ` · about ${formatMinutes(phase.minutesLeft)} left` : ''}
           </div>
@@ -421,6 +424,25 @@ function PhasePanel({ board, phaseId, goalId, goalLoc, onMove, onRemove }: { boa
                 <button role="menuitem" onClick={() => (addBlock(goalLoc, 'Reward for this phase', 'reward', goalId, { phaseId }), close())}>
                   Add a reward for this phase
                 </button>
+              )}
+              {!phase.parent && (
+                <button role="menuitem" onClick={() => (addBlock(goalLoc, 'New phase', 'phase', goalId, { phaseParent: phaseId }), close())}>
+                  Add a phase inside
+                </button>
+              )}
+              {phase.parent ? (
+                <button role="menuitem" onClick={() => (updateBlock(goalLoc, phaseId, { phaseParent: undefined }, goalId), close())}>
+                  Move out of {board.phases.find((p) => p.id === phase.parent)?.name}
+                </button>
+              ) : (
+                !phase.subs.length &&
+                board.phases
+                  .filter((p) => !p.parent && p.id !== phaseId)
+                  .map((p) => (
+                    <button key={p.id} role="menuitem" onClick={() => (updateBlock(goalLoc, phaseId, { phaseParent: p.id }, goalId), close())}>
+                      Put inside {p.name}
+                    </button>
+                  ))
               )}
               <button role="menuitem" className="danger" onClick={() => (onRemove(), close())}>
                 Delete phase
@@ -505,6 +527,102 @@ function PhasePanel({ board, phaseId, goalId, goalLoc, onMove, onRemove }: { boa
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a step, e.g. “Read chapter 4 · 2h”" aria-label="Add a step to this phase" />
       </form>
     </div>
+  )
+}
+
+/** Up to six phases with no groups: a row of cards. */
+function PathCards({ board, shown, onPick }: { board: Board; shown: string; onPick: (id: string) => void }) {
+  return (
+    <ol className="gb2-phases">
+      {board.phases.map((p, i) => (
+        <li key={p.id}>
+          <button className={'gb2-phase' + (p.id === shown ? ' open' : '') + (p.id === board.current ? ' now' : '') + (p.complete ? ' done' : '')} aria-pressed={p.id === shown} onClick={() => onPick(p.id)}>
+            <span className="gb2-phase-top">
+              <span>
+                {i + 1}
+                {p.id === board.current ? ' · Now' : p.complete ? ' · Done' : ''}
+              </span>
+              <span>{p.total ? `${p.done} / ${p.total}` : 'No steps'}</span>
+            </span>
+            <span className="gb2-phase-name">{p.name}</span>
+            <span className="gb2-bar" aria-hidden="true">
+              <span style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} />
+            </span>
+            {p.reward && <span className="gb2-phase-reward">{p.complete ? 'Earned' : 'Unlocks'} {p.reward.title}</span>}
+          </button>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** The whole span at a glance: one segment per top-level phase, filled by progress, with a mark where you are. */
+function Timeline({ board }: { board: Board }) {
+  const tops = board.phases.filter((p) => !p.parent)
+  const here = board.phases.find((p) => p.id === board.current)
+  const hereTop = here?.parent ?? here?.id
+  return (
+    <div className="gb2-timeline" role="img" aria-label={`${tops.filter((p) => p.complete).length} of ${tops.length} stages done${here ? `; now on ${here.name}` : ''}`}>
+      {tops.map((p) => (
+        <span key={p.id} className={'gb2-tl-seg' + (p.complete ? ' done' : '') + (p.id === hereTop ? ' here' : '')} title={p.name}>
+          <span style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} />
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** Many phases, or groups of them: a folding list beside the open phase. Finished and later groups fold; the current one opens. */
+function PathRail({ board, shown, onPick }: { board: Board; shown: string; onPick: (id: string) => void }) {
+  const tops = board.phases.filter((p) => !p.parent)
+  const currentGroup = board.phases.find((p) => p.id === board.current)?.parent
+  const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set(currentGroup ? [currentGroup] : []))
+  const shownGroup = board.phases.find((p) => p.id === shown)?.parent
+  const isOpen = (id: string) => unfolded.has(id) || id === shownGroup
+  const toggle = (id: string) => setUnfolded((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])))
+  const row = (p: Board['phases'][number], sub = false) => (
+    <button
+      className={'gb2-rail-row' + (sub ? ' sub' : '') + (p.id === shown ? ' open' : '') + (p.id === board.current ? ' now' : '') + (p.complete ? ' done' : '')}
+      aria-current={p.id === shown ? 'true' : undefined}
+      onClick={() => onPick(p.id)}
+    >
+      <span className="gb2-rail-dot" aria-hidden="true" />
+      <span className="gb2-rail-name">{p.name}</span>
+      <span className="gb2-rail-count">{p.id === board.current ? 'Now' : p.total ? `${p.done}/${p.total}` : ''}</span>
+    </button>
+  )
+  return (
+    <nav className="gb2-rail" aria-label="Phases">
+      <ol>
+        {tops.map((t) =>
+          t.subs.length ? (
+            <li key={t.id} className="gb2-rail-group">
+              <div className={'gb2-rail-head' + (t.id === shown ? ' open' : '') + (t.complete ? ' done' : '')}>
+                <button className="gb2-rail-caret" aria-expanded={isOpen(t.id)} aria-label={`${isOpen(t.id) ? 'Fold' : 'Unfold'} ${t.name}`} onClick={() => toggle(t.id)}>
+                  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" style={{ transform: isOpen(t.id) ? 'rotate(90deg)' : undefined }}>
+                    <path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+                <button className="gb2-rail-gname" onClick={() => onPick(t.id)}>
+                  <span>{t.name}</span>
+                  <span className="gb2-rail-count">{t.complete ? 'Done' : `${t.subs.filter((id) => board.phases.find((p) => p.id === id)?.complete).length} of ${t.subs.length}`}</span>
+                </button>
+              </div>
+              {isOpen(t.id) && (
+                <ol>
+                  {t.subs.map((id) => {
+                    const p = board.phases.find((x) => x.id === id)!
+                    return <li key={id}>{row(p, true)}</li>
+                  })}
+                </ol>
+              )}
+            </li>
+          ) : (
+            <li key={t.id}>{row(t)}</li>
+          ),
+        )}
+      </ol>
+    </nav>
   )
 }
 

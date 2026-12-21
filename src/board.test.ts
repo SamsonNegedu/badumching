@@ -205,6 +205,24 @@ describe('phase rewards and vision', () => {
   })
 })
 
+describe('phase groups', () => {
+  it('nests phases one level, sums a group from its sub-phases, and keeps now on a leaf', () => {
+    const d = data()
+    const kids = d.lists[0].items[0].children!
+    kids.push({ id: 'g1', type: 'phase', text: 'Later on' })
+    for (const k of kids) if (k.id === 'p2' || k.id === 'p3') k.phaseParent = 'g1'
+    // A phase inside a sub-phase is too deep: it falls back to the top level.
+    kids.push({ id: 'deep', type: 'phase', text: 'Too deep', phaseParent: 'p2' })
+    const b = goalBoard(d, 'b1', '2026-12-21')!
+    expect(b.phases.map((p) => [p.id, p.parent ?? null])).toEqual([['p1', null], ['g1', null], ['p2', 'g1'], ['p3', 'g1'], ['deep', null]])
+    const g = b.phases.find((p) => p.id === 'g1')!
+    expect(g.subs).toEqual(['p2', 'p3'])
+    expect([g.done, g.total, g.complete]).toEqual([1, 2, false])
+    expect(b.current).toBe('p2')
+    expect(b.progress).toBeCloseTo((1 + 1 / 2 + 0 + 0) / 4)
+  })
+})
+
 describe('current phase and linked steps', () => {
   it('stays on an empty earlier phase when steps go to a later one', () => {
     const d = data()
