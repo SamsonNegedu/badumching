@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { useStore, newBlock, type Loc } from '../store'
 import { cssUrl, daysBetween, goalBoard, goalForecast, parentOf, STARTERS } from '../board'
 import { formatMinutes } from '../capacity'
+import { celebrateGoal } from '../celebration'
 import { goalHabits, goalNotes } from '../daily'
 import { goalById, goalHue, weekLinks } from '../goals'
 import { plainText } from '../text'
@@ -58,6 +59,11 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
     }
     input.click()
   }
+  const achieve = () => {
+    setGoal({ achieved: today, paused: undefined })
+    const reward = board.rewards[0]?.title
+    celebrateGoal(goal.name, reward, [...goal.id].reduce((n, c) => n + c.charCodeAt(0), 0))
+  }
   const tick = (b: Block, day: DayKey, parent?: string) => updateBlock({ kind: 'day', day }, b.id, { done: !b.done }, parent)
   const starter = (key: keyof typeof STARTERS) =>
     insertBlocks(loc, undefined, STARTERS[key].map((name) => newBlock('phase', esc(name))), goal.id, false)
@@ -100,47 +106,73 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
           />
         </div>
         <div className="gb-count">
-          {board.daysLeft !== undefined ? (
+          {goal.block.achieved ? (
+            <span className="gb-status">Reached {fmtDate(goal.block.achieved)}</span>
+          ) : board.daysLeft !== undefined && board.daysLeft >= 0 ? (
             <>
-              <span className="gb-num">{Math.abs(board.daysLeft)}</span>
-              <span>{board.daysLeft >= 0 ? 'days to go' : 'days past'}</span>
+              <span className="gb-num">{board.daysLeft}</span>
+              <span>days to go</span>
             </>
-          ) : (
-            <span>No date yet</span>
-          )}
-          {forecast && forecast.steps > 0 && (
-            <span className={'gb-forecast' + (forecast.onTrack === false ? ' behind' : '')}>
-              {forecast.onTrack === undefined
-                ? `${formatMinutes(forecast.remaining) || 'No time'} estimated`
-                : forecast.onTrack
-                  ? 'On track'
-                  : `About ${Math.max(1, Math.round(daysBetween(forecast.finish!, board.target!) / -7))} weeks past target`}
-              {forecast.unestimated ? ` · ${forecast.unestimated} without time` : ''}
-              {forecast.onTrack === false && forecast.neededPerWeek ? ` · needs ${formatMinutes(forecast.neededPerWeek)}/week` : ''}
-            </span>
-          )}
-          <label className="gb-date">
-            Hours a week
-            <input
-              key={goal.block.budget ?? 0}
-              id="gb-budget"
-              type="number"
-              min={0}
-              max={80}
-              step={0.5}
-              defaultValue={goal.block.budget ? goal.block.budget / 60 : ''}
-              onBlur={(e) => {
-                const h = Number(e.target.value)
-                setGoal({ budget: h > 0 ? Math.round(Math.min(h, 80) * 60) : undefined })
-              }}
-            />
-          </label>
-          <label className="gb-date">
-            Target
-            <input id="gb-target" type="date" value={board.target ?? ''} onChange={(e) => setGoal({ target: e.target.value || undefined })} />
-          </label>
+          ) : null}
         </div>
       </header>
+
+      <div className="gb-meta">
+        {goal.block.paused && <span className="gb-pill">Paused</span>}
+        <label className="gb-field">
+          <span>Target</span>
+          <input id="gb-target" type="date" value={board.target ?? ''} onChange={(e) => setGoal({ target: e.target.value || undefined })} />
+        </label>
+        <label className="gb-field">
+          <span>Hours a week</span>
+          <input
+            key={goal.block.budget ?? 0}
+            id="gb-budget"
+            type="number"
+            min={0}
+            max={80}
+            step={0.5}
+            placeholder="–"
+            defaultValue={goal.block.budget ? goal.block.budget / 60 : ''}
+            onBlur={(e) => {
+              const h = Number(e.target.value)
+              setGoal({ budget: h > 0 ? Math.round(Math.min(h, 80) * 60) : undefined })
+            }}
+          />
+        </label>
+        {!goal.block.achieved && forecast && forecast.steps > 0 && (
+          <span className={'gb-forecast' + (forecast.onTrack === false ? ' behind' : '')}>
+            {forecast.onTrack === undefined
+              ? `${formatMinutes(forecast.remaining) || 'No time'} estimated`
+              : forecast.onTrack
+                ? 'On track'
+                : `About ${Math.max(1, Math.round(daysBetween(forecast.finish!, board.target!) / -7))} weeks past target`}
+            {forecast.unestimated ? ` · ${forecast.unestimated} without time` : ''}
+            {forecast.onTrack === false && forecast.neededPerWeek ? ` · needs ${formatMinutes(forecast.neededPerWeek)}/week` : ''}
+          </span>
+        )}
+        <span className="gb-actions">
+          {goal.block.achieved ? (
+            <button className="ghost-btn" onClick={() => setGoal({ achieved: undefined })}>Reopen</button>
+          ) : (
+            <>
+              <button className="ghost-btn" onClick={() => setGoal({ paused: goal.block.paused ? undefined : true })}>
+                {goal.block.paused ? 'Resume' : 'Pause'}
+              </button>
+              <button className="primary-btn small" onClick={achieve}>Mark reached</button>
+            </>
+          )}
+        </span>
+      </div>
+
+      {!goal.block.achieved && !goal.block.paused && board.daysLeft !== undefined && board.daysLeft < 0 && (
+        <div className="gb-due" role="status">
+          <span>The date passed {Math.abs(board.daysLeft)} days ago. Where does this goal stand?</span>
+          <button className="primary-btn small" onClick={achieve}>I reached it</button>
+          <button className="ghost-btn" onClick={() => document.getElementById('gb-target')?.focus()}>Pick a new date</button>
+          <button className="ghost-btn" onClick={() => setGoal({ paused: true })}>Pause it</button>
+        </div>
+      )}
 
       <section className="gb-wash">
         <div className="gb-rewards">
@@ -248,3 +280,5 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
     </div>
   )
 }
+
+const fmtDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })

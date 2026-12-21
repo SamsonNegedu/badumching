@@ -35,6 +35,7 @@ import { canHoldCalendar, holdsCalendar } from './months'
 import { formatEstimate, parseEstimate, planForward, planWorkback, prevWorkingDay, workingDaysBetween, type PlannedTask, type WorkbackCard } from './workback'
 import { plainText } from './text'
 import { DEFAULT_DAY_HOURS, blockMinutes, dayLoad, formatLoad, formatMinutes, parseMinutes, totalMinutes } from './capacity'
+import { celebrateGoal } from './celebration'
 import { openEntry as openEntryAt, journalLine } from './journal'
 import { activeGoal, budgetsOverRoom, goalBoard, goalForecast, weekSteps } from './board'
 import { goalWeeks, moodSummary, weekNotes } from './goalReview'
@@ -1944,6 +1945,28 @@ const RAW_SPECS: ToolSpec[] = [
         }
       }
       return lines.join('\n')
+    },
+  },
+  {
+    name: 'set_goal_status',
+    description:
+      'Mark a goal reached (celebrates, and moves it to the Reached shelf), pause it (out of Today, the week strip and proposals), or make it active again. Only when the user says so.',
+    inputSchema: {
+      type: 'object',
+      properties: { goal: { type: 'string' }, status: { type: 'string', enum: ['reached', 'paused', 'active'] } },
+      required: ['goal', 'status'],
+    },
+    execute: ({ goal, status }) => {
+      const g = resolveGoal(str(goal))
+      const st = str(status).trim().toLowerCase()
+      if (st !== 'reached' && st !== 'paused' && st !== 'active') throw new ToolError('status must be reached, paused or active.')
+      const patch = st === 'reached' ? { achieved: todayISO(), paused: undefined } : st === 'paused' ? { paused: true, achieved: undefined } : { paused: undefined, achieved: undefined }
+      useStore.getState().updateBlock({ kind: 'list', listId: g.pageId }, g.id, patch, goalParent(g))
+      if (st === 'reached') {
+        const reward = g.block.children?.find((c) => c.type === 'reward')
+        celebrateGoal(g.label, reward ? plain(reward.text) : undefined, g.id.length)
+      }
+      return st === 'reached' ? `"${g.label}" is reached. Celebrated.` : st === 'paused' ? `"${g.label}" is paused.` : `"${g.label}" is active again.`
     },
   },
   {

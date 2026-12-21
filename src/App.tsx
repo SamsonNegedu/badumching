@@ -5,7 +5,7 @@ import { WeekView } from './components/WeekView'
 import { ListView } from './components/ListView'
 import { ArchiveView } from './components/ArchiveView'
 import { WeekCelebration } from './components/WeekCelebration'
-import { activeGoal, finishedPhases } from './board'
+import { activeGoal, findPhase, finishedPhases } from './board'
 import { CELEBRATION_EVENT, THEMES } from './celebration'
 import { ReviewView } from './components/ReviewView'
 import { CommandPalette } from './components/CommandPalette'
@@ -244,7 +244,11 @@ function PhaseCelebration() {
         const done = finishedPhases(prev.data, s.data)[0]
         if (!done) return
         const seed = Math.floor(Date.parse(`${s.data.week.start}T12:00:00Z`) / 604800000)
-        window.dispatchEvent(new CustomEvent(CELEBRATION_EVENT, { detail: { done: done.total, start: s.data.week.start, theme: seed % THEMES.length, seed } }))
+        const phase = findPhase(s.data, done.id)
+        const copy = phase
+          ? { kicker: 'A stage behind you', headline: `${phase.name} done`, message: phase.next ? `Next up: ${phase.next}.` : 'That was the last stage. The goal is in reach.', label: phase.goal }
+          : undefined
+        window.dispatchEvent(new CustomEvent(CELEBRATION_EVENT, { detail: { done: done.total, start: s.data.week.start, theme: seed % THEMES.length, seed, copy } }))
       }),
     [],
   )

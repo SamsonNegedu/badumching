@@ -8,6 +8,25 @@ export const THEMES = [
   { name: 'Rose sky', colors: ['#ffb0c9', '#e7b5ff', '#ffdfb0', '#f083ad'], notes: [659.25, 830.61, 987.77, 1318.51] },
 ] as const
 
+/** Copy for a celebration that is not a week: a phase or a whole goal. */
+export interface CelebrationCopy {
+  kicker: string
+  headline: string
+  message: string
+  label: string
+}
+
+export function celebrateGoal(name: string, reward: string | undefined, seed: number) {
+  if (typeof window === 'undefined') return
+  const copy: CelebrationCopy = {
+    kicker: 'You did it',
+    headline: name,
+    message: reward ? `${reward}. You earned this.` : 'Every step got you here.',
+    label: 'Goal reached',
+  }
+  window.dispatchEvent(new CustomEvent(CELEBRATION_EVENT, { detail: { done: 0, start: '', theme: Math.abs(seed) % THEMES.length, seed, copy } }))
+}
+
 export function celebrationFor(week: Week) {
   const done = reviewStats(week).done
   if (week.reviewed || done <= 20) return null

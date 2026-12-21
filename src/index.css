@@ -6943,3 +6943,22 @@ kbd.key {
 .gc-bar span { display: block; height: 100%; background: var(--goal); }
 .gb-name { font: inherit; color: inherit; background: transparent; border: none; padding: 0; width: 100%; border-radius: 6px; }
 .gb-name:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Board facts: one quiet line under the title, like the week's header; fields read as text until touched. */
+.gb-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; margin: -6px 0 20px; color: var(--muted); font-size: 13.5px; }
+.gb-field { display: inline-flex; align-items: baseline; gap: 6px; }
+.gb-field input { font: inherit; color: var(--text); background: transparent; border: none; border-bottom: 1px dashed var(--border-strong); border-radius: 0; padding: 2px 0; min-height: 32px; }
+.gb-field input:hover { border-bottom-color: var(--muted); }
+.gb-field input:focus { outline: none; border-bottom: 1px solid var(--accent); }
+.gb-field input[type='number'] { width: 3.5em; }
+.gb-actions { margin-left: auto; display: inline-flex; gap: 8px; }
+.gb-pill { padding: 2px 10px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--text); }
+.gb-status { font-family: var(--body-serif); font-style: italic; font-size: 15px; color: var(--text); }
+.gb-due { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 14px; margin: 0 0 20px; border: 1px solid var(--border-strong); border-radius: 12px; }
+.gb-due span { flex: 1 1 260px; }
+@media (pointer: coarse) { .gb-field input { min-height: 44px; } }
+/* Goals view sections */
+.goals-section { margin-top: 32px; }
+.goals-section h2 { font-family: var(--sans); font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 12px; }
+.goal-card.quiet { opacity: 0.78; }
+.goal-card.reached .gc-cover { filter: saturate(0.85); }

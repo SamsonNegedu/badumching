@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { activeGoal } from './board'
 
 // The tools reach for the browser in a few places; none of that is under test here.
 vi.hoisted(() => {
@@ -464,5 +465,20 @@ describe('close_day check-in', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('goal status', () => {
+  it('reaches, pauses and reopens a goal; the nearest goal skips reached and paused', async () => {
+    useStore.getState().addList('Goals', 'doc', { goals: true, items: [{ id: 'g1', type: 'goal', text: 'Pass B1', target: '2099-01-01' } as Block, { id: 'g2', type: 'goal', text: 'Run 10k', target: '2099-06-01' } as Block] })
+    const goalBlock = (id: string) => data().lists.find((l) => l.name === 'Goals')!.items.find((b) => b.id === id)!
+    await call('set_goal_status', { goal: 'Pass B1', status: 'reached' })
+    expect(goalBlock('g1').achieved).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(activeGoal(data(), '2026-12-21')?.id).toBe('g2')
+    await call('set_goal_status', { goal: 'Run 10k', status: 'paused' })
+    expect(activeGoal(data(), '2026-12-21')).toBeUndefined()
+    await call('set_goal_status', { goal: 'Pass B1', status: 'active' })
+    expect(goalBlock('g1').achieved).toBeUndefined()
+    expect(activeGoal(data(), '2026-12-21')?.id).toBe('g1')
   })
 })

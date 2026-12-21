@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { CELEBRATION_EVENT, THEMES, playCelebration, type celebrationFor } from '../celebration'
+import { CELEBRATION_EVENT, THEMES, playCelebration, type celebrationFor, type CelebrationCopy } from '../celebration'
 import { formatWeekRange } from '../week'
 import './WeekCelebration.css'
 
-type Celebration = NonNullable<ReturnType<typeof celebrationFor>>
+type Celebration = NonNullable<ReturnType<typeof celebrationFor>> & { copy?: CelebrationCopy }
 function preference(key: string) {
   try { return localStorage.getItem(`badumching:celebration:${key}`) !== 'off' } catch { return true }
 }
@@ -67,14 +67,25 @@ export function WeekCelebration() {
   return (
     <div className="week-celebration" style={{ '--celebration-color': theme.colors[0] } as React.CSSProperties}>
       <canvas ref={canvas} aria-hidden="true" />
-      <section className="celebration-card" aria-label="Week completed">
+      <section className="celebration-card" aria-label={moment.copy?.label ?? 'Week completed'}>
         <button className="celebration-close" aria-label="Dismiss celebration" onClick={() => setMoment(null)}>×</button>
         <div className="celebration-star" aria-hidden="true">✧</div>
         <div role="status" aria-live="polite">
-          <p className="celebration-kicker">Look at what you made happen</p>
-          <h2><span>{moment.done}</span> things done.</h2>
-          <p className="celebration-message">A week of little steps. A lot to be proud of.</p>
-          <p className="celebration-date">{formatWeekRange(moment.start)} · {theme.name}</p>
+          {moment.copy ? (
+            <>
+              <p className="celebration-kicker">{moment.copy.kicker}</p>
+              <h2>{moment.copy.headline}</h2>
+              <p className="celebration-message">{moment.copy.message}</p>
+              <p className="celebration-date">{moment.copy.label} · {theme.name}</p>
+            </>
+          ) : (
+            <>
+              <p className="celebration-kicker">Look at what you made happen</p>
+              <h2><span>{moment.done}</span> things done.</h2>
+              <p className="celebration-message">A week of little steps. A lot to be proud of.</p>
+              <p className="celebration-date">{formatWeekRange(moment.start)} · {theme.name}</p>
+            </>
+          )}
         </div>
         <div className="celebration-actions">
           <button onClick={() => {

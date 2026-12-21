@@ -10,6 +10,11 @@ export function GoalsView() {
   const setView = useStore((s) => s.setView)
   const today = toISODate(new Date())
   const all = goals(data)
+  const groups: [string, typeof all, 'active' | 'paused' | 'reached'][] = [
+    ['Working on', all.filter((g) => !g.block.achieved && !g.block.paused), 'active'],
+    ['Paused', all.filter((g) => !g.block.achieved && g.block.paused), 'paused'],
+    ['Reached', all.filter((g) => g.block.achieved), 'reached'],
+  ]
 
   /** A new goal on the first goals page (made if there is none), straight to its board. */
   const addGoal = () => {
@@ -41,22 +46,28 @@ export function GoalsView() {
           </button>
         </div>
       ) : (
+        <>
+          {groups.map(([title, list, kind]) =>
+            list.length === 0 ? null : (
+              <section key={title} className={kind === 'active' ? undefined : 'goals-section'} aria-label={title}>
+                {kind !== 'active' && <h2>{title}</h2>}
         <div className="goals-grid">
-          {all.map((g) => {
+          {list.map((g) => {
             const b = goalBoard(data, g.id, today)
             const done = b?.phases.reduce((n, p) => n + p.done, 0) ?? 0
             const total = b?.phases.reduce((n, p) => n + p.total, 0) ?? 0
             const reward = b?.rewards[0]
             return (
-              <button key={g.id} className="goal-card" style={{ '--goal': g.hue } as CSSProperties} onClick={() => setView({ name: 'goal', goalId: g.id })}>
+              <button key={g.id} className={'goal-card' + (kind === 'reached' ? ' reached' : kind === 'paused' ? ' quiet' : '')} style={{ '--goal': g.hue } as CSSProperties} onClick={() => setView({ name: 'goal', goalId: g.id })}>
                 <span className="gc-cover" style={b?.cover ? { backgroundImage: cssUrl(b.cover) } : undefined} aria-hidden="true" />
                 <span className="gc-body">
                   <b>{g.name}</b>
                   <span className="gc-reward">{reward ? `for ${reward.title}` : 'Add a reward'}</span>
                   <span className="gc-meta">
-                    {b?.daysLeft !== undefined && (b.daysLeft >= 0 ? `${b.daysLeft} days left` : 'Past its date')}
-                    {b?.daysLeft !== undefined && total > 0 && ' · '}
-                    {total > 0 && `${done} of ${total} steps`}
+                    {g.block.achieved ? `Reached ${g.block.achieved}` : g.block.paused ? 'Paused' : null}
+                    {!g.block.achieved && !g.block.paused && b?.daysLeft !== undefined && (b.daysLeft >= 0 ? `${b.daysLeft} days left` : 'Past its date')}
+                    {!g.block.achieved && !g.block.paused && b?.daysLeft !== undefined && total > 0 && ' · '}
+                    {!g.block.achieved && !g.block.paused && total > 0 && `${done} of ${total} steps`}
                   </span>
                   {total > 0 && (
                     <span className="gc-bar" aria-hidden="true">
@@ -68,6 +79,10 @@ export function GoalsView() {
             )
           })}
         </div>
+              </section>
+            ),
+          )}
+        </>
       )}
     </div>
   )

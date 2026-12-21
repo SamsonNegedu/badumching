@@ -57,6 +57,10 @@ export interface Block {
   pos?: number
   /** Goals only: minutes a week set aside for it. */
   budget?: number
+  /** Goals only: the date it was reached (yyyy-mm-dd). */
+  achieved?: string
+  /** Goals only: put aside for now; out of Today, the week strip and proposals. */
+  paused?: boolean
   /** To-dos: the smallest version that still counts ("5 flashcards"). */
   min?: string
   /** To-dos: done by its smallest version. */

@@ -148,7 +148,9 @@ export function parentOf(blocks: Block[], id: string, parent?: string): string |
 
 /** The goal the week strip shows: the nearest upcoming target, else the first goal with a reward. */
 export function activeGoal(data: AppData, today: string): Board | undefined {
-  const boards = goals(data).flatMap((g) => goalBoard(data, g.id, today) ?? [])
+  const boards = goals(data)
+    .filter((g) => !g.block.achieved && !g.block.paused)
+    .flatMap((g) => goalBoard(data, g.id, today) ?? [])
   const dated = boards.filter((b) => b.daysLeft !== undefined && b.daysLeft >= 0).sort((a, b) => a.daysLeft! - b.daysLeft!)
   return dated[0] ?? boards.find((b) => b.rewards.length)
 }
@@ -232,4 +234,14 @@ export function budgetsOverRoom(data: AppData): { budgets: number; room: number 
   const budgets = goals(data).reduce((n, g) => n + (g.block.budget ?? 0), 0)
   const room = weekRoom(data.week, data.settings)
   return budgets > room ? { budgets, room } : undefined
+}
+
+/** A phase by id with its goal's name and the phase after it, for celebration copy. */
+export function findPhase(data: AppData, phaseId: string): { name: string; goal: string; next?: string } | undefined {
+  for (const g of goals(data)) {
+    const phases = (g.block.children ?? []).filter((b) => b.type === 'phase')
+    const i = phases.findIndex((p) => p.id === phaseId)
+    if (i >= 0) return { name: plainText(phases[i].text).trim(), goal: g.name, next: phases[i + 1] ? plainText(phases[i + 1].text).trim() : undefined }
+  }
+  return undefined
 }
