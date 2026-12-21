@@ -74,6 +74,8 @@ export interface Block {
   minDone?: boolean
   /** To-dos placed on a day: the time of day it is planned for, HH:MM. */
   at?: string
+  /** To-dos: a fixed date it happens or is due by (an exam, a submission), local ISO. Optional. */
+  due?: string
   /** Rewards and goals: one line on why it matters. Plain text, never HTML. */
   detail?: string
   /** Prep to-dos: the meeting (its eventId) this one prepares for, so it is never added twice. */

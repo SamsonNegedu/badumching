@@ -259,6 +259,73 @@ describe('reward board tools', () => {
     await expect(call('edit_phase', { goal: 'Pass B1', phase: 'nope', name: 'x' })).rejects.toThrow(/No phase matching "nope".*Listening/)
   })
 
+  it('records the why, and reads it back first on the board', async () => {
+    await call('set_goal_target', { goal: 'Pass B1', why: 'So I can work in Berlin' })
+    expect(goalsPage().detail).toBe('So I can work in Berlin')
+    expect(await call('get_goal_board', { goal: 'Pass B1' })).toMatch(/Why: "So I can work in Berlin"/)
+    await call('set_goal_target', { goal: 'Pass B1', why: 'none' })
+    expect(goalsPage().detail).toBeUndefined()
+  })
+
+  it('dates phases, regroups them, and refuses what does not fit', async () => {
+    await call('add_phase', { goal: 'Pass B1', name: 'Term 1' })
+    await call('add_phase', { goal: 'Pass B1', name: 'Grammar' })
+    await call('add_phase', { goal: 'Pass B1', name: 'Exam' })
+    await call('edit_phase', { goal: 'Pass B1', phase: 'Exam', start: '2027-01-10', end: '2027-01-15' })
+    await call('edit_phase', { goal: 'Pass B1', phase: 'Grammar', parent: 'Term 1' })
+    const phases = () => kids().filter((b) => b.type === 'phase')
+    expect(phases().find((b) => b.text === 'Exam')).toMatchObject({ phaseStart: '2027-01-10', phaseEnd: '2027-01-15' })
+    expect(phases().find((b) => b.text === 'Grammar')?.phaseParent).toBe(phases().find((b) => b.text === 'Term 1')?.id)
+    const out = await call('get_goal_board', { goal: 'Pass B1' })
+    expect(out).toMatch(/Term 1: .*a group of 1/)
+    expect(out).toMatch(/Exam: .*2027-01-10 to 2027-01-15/)
+    await expect(call('edit_phase', { goal: 'Pass B1', phase: 'Exam', end: '2027-01-01' })).rejects.toThrow(/before the start/)
+    await expect(call('edit_phase', { goal: 'Pass B1', phase: 'Exam', parent: 'Grammar' })).rejects.toThrow(/one level deep/)
+    await expect(call('edit_phase', { goal: 'Pass B1', phase: 'Term 1', parent: 'Exam' })).rejects.toThrow(/is a group itself/)
+    await call('edit_phase', { goal: 'Pass B1', phase: 'Grammar', parent: 'none' })
+    expect(phases().find((b) => b.text === 'Grammar')?.phaseParent).toBeUndefined()
+  })
+
+  it('adds steps straight into a phase, and finds them by id or goal wherever they are', async () => {
+    await call('add_phase', { goal: 'Pass B1', name: 'Term 1' })
+    await call('add_phase', { goal: 'Pass B1', name: 'Grammar', parent: 'Term 1' })
+    await expect(call('add_items', { items: [{ text: 'x', where: 'Goals', goal: 'Pass B1', phase: 'Term 1' }] })).rejects.toThrow(/is a group/)
+    await expect(call('add_items', { items: [{ text: 'x', where: 'Goals', phase: 'Grammar' }] })).rejects.toThrow(/needs its goal/)
+    const out = await call('add_items', { items: [{ text: 'Verb tables', where: 'Goals', goal: 'Pass B1', phase: 'Grammar', estimate: '2h' }] })
+    const step = kids().find((b) => b.text === 'Verb tables')!
+    expect(step).toMatchObject({ phaseId: kids().find((b) => b.text === 'Grammar')!.id, minutes: 120 })
+    // An id is found on its page with no where; the same text elsewhere does not get in the way.
+    useStore.getState().addList('Other', 'doc', { items: [{ id: 'o1', type: 'todo', text: 'Verb tables' } as Block] })
+    expect(out).toMatch(new RegExp(step.id.slice(0, 6)))
+    await call('complete_item', { item: step.id.slice(0, 6) })
+    expect(kids().find((b) => b.id === step.id)?.done).toBe(true)
+    await call('complete_item', { item: 'Verb tables', goal: 'Pass B1', done: false })
+    await expect(call('edit_item', { item: step.id.slice(0, 6), due: '2027-02-30' })).rejects.toThrow(/not a date/)
+    await call('edit_item', { item: step.id.slice(0, 6), due: '2027-01-12' })
+    expect(kids().find((b) => b.id === step.id)?.due).toBe('2027-01-12')
+    expect(kids().find((b) => b.id === step.id)?.done).toBeFalsy()
+  })
+
+  it('takes the weekly time in hours, and sets a reward picture', async () => {
+    await call('set_goal_budget', { goal: 'Pass B1', hours: 15 })
+    expect(goalsPage().budget).toBe(900)
+    await call('add_reward', { goal: 'Pass B1', title: 'Berlin' })
+    await expect(call('edit_reward', { goal: 'Pass B1', reward: 'Berlin', picture: 'ftp://x' })).rejects.toThrow(/https/)
+    await call('edit_reward', { goal: 'Pass B1', reward: 'Berlin', picture: 'https://images.test/berlin.jpg' })
+    expect(kids().find((b) => b.type === 'reward')?.src).toBe('https://images.test/berlin.jpg')
+  })
+
+  it('adds and removes vision lines and pictures', async () => {
+    await call('add_vision', { goal: 'Pass B1', line: 'Ordering coffee without thinking' })
+    await call('add_vision', { goal: 'Pass B1', picture: 'https://images.test/berlin.jpg' })
+    await expect(call('add_vision', { goal: 'Pass B1', picture: 'javascript:alert(1)' })).rejects.toThrow(/https/)
+    await expect(call('add_vision', { goal: 'Pass B1' })).rejects.toThrow(/line or a picture/)
+    expect(kids().filter((b) => b.vision)).toHaveLength(2)
+    expect(await call('get_goal_board', { goal: 'Pass B1' })).toMatch(/Vision board: "Ordering coffee without thinking".*a picture/)
+    await call('remove_vision', { goal: 'Pass B1', item: 'coffee' })
+    expect(kids().filter((b) => b.vision).map((b) => b.src)).toEqual(['https://images.test/berlin.jpg'])
+  })
+
   // AC-17
   it('puts a step into a phase and takes it out', async () => {
     await call('add_phase', { goal: 'Pass B1', name: 'Listening' })

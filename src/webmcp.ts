@@ -307,10 +307,39 @@ function allItems(place?: Place): Found[] {
   return out
 }
 
-/** Find one item by text (or short id); ambiguity and misses come back as instructions. */
-function findItem(item: string, where?: string): Found {
+/** Every item on every day and page. */
+function everyItem(): Found[] {
+  const out = allItems()
+  for (const l of useStore.getState().data.lists) walk(l.items ?? [], { kind: 'list', listId: l.id }, l.name, undefined, out)
+  return out
+}
+
+/**
+ * Find one item by text (or short id); ambiguity and misses come back as instructions. An id is
+ * found wherever the item is, and a goal narrows matches to that goal's steps.
+ */
+function findItem(item: string, where?: string, goal?: string): Found {
   const place = where ? resolvePlace(where) : undefined
-  return pickItem(item, allItems(place), place ? `on ${place.label}` : 'this week', place ? '' : ' Pages are searched only when you name one with "where".')
+  const q = item.trim().toLowerCase()
+  const idLike = q.length >= ID_PREFIX_MIN && !/\s/.test(q)
+  let pool = allItems(place)
+  if (!place && idLike && !pool.some((f) => f.block.id.startsWith(q))) {
+    const anywhere = everyItem().filter((f) => f.block.id === item.trim() || f.block.id.startsWith(q))
+    if (anywhere.length) pool = anywhere
+  }
+  if (goal?.trim()) {
+    const g = resolveGoal(goal)
+    const wide = place ? pool : everyItem()
+    const mine = wide.filter((f) => f.block.goalId === g.id)
+    if (mine.length) {
+      try {
+        return pickItem(item, mine, `among the steps of "${g.label}"`)
+      } catch (e) {
+        if (!(e instanceof ToolError) || !/^No item/.test(e.message)) throw e
+      }
+    }
+  }
+  return pickItem(item, pool, place ? `on ${place.label}` : 'this week', place ? '' : ' Pages are searched only when you name one with "where", or a goal with "goal".')
 }
 
 /** The ids get_items shows are six characters; anything shorter is read as text, so "ad" finds "Ad copy", not an id that starts that way. */
@@ -400,6 +429,25 @@ function goalParent(g: Goal): string | undefined {
     return null
   }
   return find(page?.items ?? []) ?? undefined
+}
+
+/** A YYYY-MM-DD date, "none" for undefined, or a ToolError naming the field. */
+function dateArg(v: string, field: string): string | undefined {
+  if (v.toLowerCase() === 'none') return undefined
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v) && toISODate(parseISODate(v)) === v) return v
+  throw new ToolError(`${field} "${v}" is not a date; use YYYY-MM-DD or "none".`)
+}
+
+/** A vision-board line or picture under a goal, by its words or id. */
+function visionOf(g: Goal, q: string): Block {
+  const pool = (g.block.children ?? []).filter((b) => b.vision)
+  const lower = q.trim().toLowerCase()
+  if (!lower) throw new ToolError('Say which line or picture.')
+  const label = (b: Block) => (b.src ? `picture ${shortId(b.id)}` : `"${plain(b.text)}"`)
+  const hits = [pool.filter((b) => b.id === q.trim()), lower.length >= ID_PREFIX_MIN ? pool.filter((b) => b.id.startsWith(lower)) : [], pool.filter((b) => !b.src && plain(b.text).toLowerCase().includes(lower))].find((h) => h.length) ?? []
+  if (hits.length === 1) return hits[0]
+  if (hits.length > 1) throw new ToolError(`"${q}" matches ${hits.length} vision items on "${g.label}": ${hits.map(label).join(', ')}. Use more of the words, or the id.`)
+  throw new ToolError(`Nothing on the vision board of "${g.label}" matches "${q}". ${pool.length ? `It has: ${pool.map(label).join(', ')}.` : 'It is empty.'}`)
 }
 
 /** A reward or phase under a goal, by its text or id; misses list what exists. */
@@ -740,9 +788,18 @@ function prepareAdd(a: Args, fallbackWhere = ''): Prepared {
   const minutes = est ? parseMinutes(est) : undefined
   if (est && !minutes) throw new ToolError('estimate should be a length of time, such as 30m, 2h, or 1h30.')
   const g = str(a.goal).trim() ? resolveGoal(str(a.goal)) : undefined
+  const ph = str(a.phase).trim()
+  if (ph && !g) throw new ToolError('A phase needs its goal: give goal as well.')
+  const phase = ph && g ? childOf(g, 'phase', ph) : undefined
+  if (phase && (g!.block.children ?? []).some((c) => c.type === 'phase' && c.phaseParent === phase.id)) {
+    throw new ToolError(`"${plain(phase.text)}" is a group; put the step in one of its parts.`)
+  }
   // On the goal's own page, an item for it goes under that goal; it reaches the week only when moved there.
   const underGoal = !!g && place.loc.kind === 'list' && place.loc.listId === g.pageId
-  const block: Block = { ...newBlock(kind, esc(t)), ...(minutes ? { minutes } : {}), ...(g ? { goalId: g.id } : {}) }
+  const dueRaw = str(a.due).trim()
+  const due = dueRaw ? dateArg(dueRaw, 'due') : undefined
+  if (due && kind !== 'todo') throw new ToolError('Only a to-do takes a due date.')
+  const block: Block = { ...newBlock(kind, esc(t)), ...(minutes ? { minutes } : {}), ...(g ? { goalId: g.id } : {}), ...(phase ? { phaseId: phase.id } : {}), ...(due ? { due } : {}) }
   return { loc: place.loc, parentId: underGoal ? g!.id : undefined, block, label: place.label, goalName: g?.label, underGoal, list: place.list, entryDay: place.missingEntry }
 }
 
@@ -750,7 +807,7 @@ function prepareAdd(a: Args, fallbackWhere = ''): Prepared {
 const calendarPageOf = (p: Prepared): List | undefined => (p.loc.kind === 'schedule' && p.list && canHoldCalendar(p.list) ? p.list : undefined)
 
 const describeAdded = (p: Prepared) =>
-  `"${plain(p.block.text)}"${p.block.minutes ? ` (${formatMinutes(p.block.minutes)})` : ''}${p.goalName && !p.underGoal ? ` [goal: ${p.goalName}]` : ''} (id ${shortId(p.block.id)})`
+  `"${plain(p.block.text)}"${p.block.minutes ? ` (${formatMinutes(p.block.minutes)})` : ''}${p.block.due ? ` due ${p.block.due}` : ''}${p.goalName && !p.underGoal ? ` [goal: ${p.goalName}]` : ''} (id ${shortId(p.block.id)})`
 
 /**
  * Where `count` items land when no day or page was named: weekdays still ahead this week,
@@ -1007,6 +1064,8 @@ const RAW_SPECS: ToolSpec[] = [
               date: { type: 'string', description: 'YYYY-MM-DD. Journal pages: the entry. Ordinary pages: the day of the page\'s calendar.' },
               estimate: { type: 'string', description: 'How long it will take, such as 30m, 2h, or 1h30.' },
               goal: { type: 'string', description: 'A goal this item serves, by name.' },
+              phase: { type: 'string', description: 'With goal: the phase of that goal the step belongs to, by name or id.' },
+              due: { type: 'string', description: 'To-dos: a fixed date it happens or is due by, YYYY-MM-DD (an exam, a submission).' },
             },
             required: ['text'],
           },
@@ -1069,12 +1128,13 @@ const RAW_SPECS: ToolSpec[] = [
       properties: {
         item: { type: 'string', description: 'The to-do, by text or id.' },
         where: { type: 'string', description: 'Day or page to look in. Optional.' },
+        goal: { type: 'string', description: 'A goal whose steps to look among first. Optional.' },
         done: { type: 'boolean', description: 'true to check it off (default), false to reopen it.' },
       },
       required: ['item'],
     },
-    execute: ({ item, where, done }) => {
-      const f = findItem(str(item), str(where) || undefined)
+    execute: ({ item, where, goal, done }) => {
+      const f = findItem(str(item), str(where) || undefined, str(goal) || undefined)
       if (f.block.type !== 'todo') throw new ToolError(`"${plain(f.block.text)}" is a ${f.block.type}, not a to-do. Use edit_item to turn it into one first.`)
       const value = done === undefined ? true : Boolean(done)
       useStore.getState().updateBlock(f.ref.loc, f.ref.id, { done: value }, f.ref.parentId)
@@ -1094,15 +1154,20 @@ const RAW_SPECS: ToolSpec[] = [
         type: { type: 'string', enum: ['todo', 'bullet', 'number', 'heading', 'text'], description: 'New kind of item.' },
         estimate: { type: 'string', description: 'How long it will take, such as 30m, 2h, or 1h30; "none" clears it.' },
         repeat: { type: 'boolean', description: 'true makes a weekday to-do repeat every weekday (a routine); false stops it.' },
+        due: { type: 'string', description: 'To-dos: a fixed date it happens or is due by, YYYY-MM-DD, or "none".' },
+        goal: { type: 'string', description: 'A goal whose steps to look among first. Optional.' },
       },
       required: ['item'],
     },
-    execute: ({ item, where, text, type, estimate, repeat }) => {
-      const f = findItem(str(item), str(where) || undefined)
+    execute: ({ item, where, text, type, estimate, repeat, due, goal }) => {
+      const f = findItem(str(item), str(where) || undefined, str(goal) || undefined)
       const newText = str(text).trim()
       const newType = str(type).trim().toLowerCase()
       const est = str(estimate).trim()
-      if (!newText && !newType && !est && typeof repeat !== 'boolean') throw new ToolError('Give new text, a new type, an estimate, repeat, or a mix of them.')
+      const dueRaw = str(due).trim()
+      if (!newText && !newType && !est && !dueRaw && typeof repeat !== 'boolean') throw new ToolError('Give new text, a new type, an estimate, a due date, repeat, or a mix of them.')
+      const newDue = dueRaw ? dateArg(dueRaw, 'due') : undefined
+      if (dueRaw && f.block.type !== 'todo') throw new ToolError('Only a to-do takes a due date. Nothing was changed.')
       // Every field is checked before anything changes, so a bad one leaves the item as it was.
       const { loc, parentId } = f.ref
       if (typeof repeat === 'boolean' && (loc.kind !== 'day' || loc.day === 'notes' || parentId || f.block.type !== 'todo' || f.block.eventId)) {
@@ -1134,6 +1199,10 @@ const RAW_SPECS: ToolSpec[] = [
         store.updateBlock(loc, f.ref.id, { minutes }, parentId)
         changes.push(`it should take ${formatMinutes(minutes)}`)
       }
+      if (dueRaw) {
+        store.updateBlock(loc, f.ref.id, { due: newDue }, parentId)
+        changes.push(newDue ? `it is due ${newDue}` : 'the due date is cleared')
+      }
       if (newText) {
         store.updateBlock(loc, f.ref.id, { text: esc(newText) }, parentId)
         changes.push(`text is now "${newText}"`)
@@ -1156,14 +1225,15 @@ const RAW_SPECS: ToolSpec[] = [
         item: { type: 'string', description: 'The item to move, by text or id.' },
         to: { type: 'string', description: 'Destination day (Monday…Friday, Weekend, Notes, today, tomorrow) or page.' },
         from: { type: 'string', description: 'Where the item is now. Optional.' },
+        goal: { type: 'string', description: 'A goal whose steps to look among first. Optional.' },
         column: { type: 'string', description: 'Board destinations only: the column to move it to.' },
         date: { type: 'string', description: 'Ordinary pages: the day of the page\'s calendar to put it on, as YYYY-MM-DD; "none" takes it off the calendar.' },
         before: { type: 'string', description: 'An item already at the destination, by text or id, to place this one directly above. Leave out for the end.' },
       },
       required: ['item', 'to'],
     },
-    execute: ({ item, to, from, column, date, before }) => {
-      const f = findItem(str(item), str(from) || undefined)
+    execute: ({ item, to, from, column, date, before, goal }) => {
+      const f = findItem(str(item), str(from) || undefined, str(goal) || undefined)
       const day = str(date).trim()
       const dest = resolvePlace(str(to), str(column) || undefined, /^none$/i.test(day) ? undefined : day || undefined)
       if (!dest.loc && !dest.missingEntry) throw new ToolError(`"${dest.label}" is a timeline and holds tasks, not items.`)
@@ -1486,7 +1556,7 @@ const RAW_SPECS: ToolSpec[] = [
   {
     name: 'get_goal_board',
     description:
-      "A goal's reward board: its target date and days left, its cover, its rewards (why it matters), its phases with progress (done of total steps), the current phase, and what is on this week for it. Read this before talking about how far along a goal is.",
+      "A goal's reward board: why it matters to the user, its target date and days left, its cover, its rewards, its phases with progress (done of total steps), dates and groups, the current phase, its vision board, and what is on this week for it. Read this before talking about how far along a goal is.",
     inputSchema: { type: 'object', properties: { goal: { type: 'string', description: 'The goal, by name.' } }, required: ['goal'] },
     annotations: { readOnlyHint: true, untrustedContentHint: true },
     execute: ({ goal }) => {
@@ -1494,12 +1564,18 @@ const RAW_SPECS: ToolSpec[] = [
       const { data } = useStore.getState()
       const b = goalBoard(data, g.id, todayISO())!
       const lines = [`◎ ${g.label} (id ${shortId(g.id)})`]
+      lines.push(g.block.detail ? `Why: "${g.block.detail}"` : 'No why yet; set_goal_target with why records it.')
       lines.push(b.target ? `Target ${b.target} · ${b.daysLeft! >= 0 ? `${b.daysLeft} days left` : `${-b.daysLeft!} days past`}` : 'No target date.')
       if (b.cover) lines.push('Has a cover picture.')
       lines.push(b.rewards.length ? 'Rewards:' : 'No rewards yet; add_reward says why this goal matters.')
       for (const r of b.rewards) lines.push(`  ★ ${r.title}${r.detail ? ` — ${r.detail}` : ''} (id ${shortId(r.id)})`)
       lines.push(b.phases.length ? 'Phases:' : 'No phases yet.')
-      for (const p of b.phases) lines.push(`  ${p.parent ? '  ' : ''}${p.complete ? '✓' : p.id === b.current ? '→' : '·'} ${p.name}: ${p.done} of ${p.total} done (id ${shortId(p.id)})`)
+      for (const p of b.phases) {
+        const when = p.start || p.end ? `, ${p.start ?? '…'} to ${p.end ?? '…'}${p.behind ? ', past its end' : ''}` : ''
+        const group = p.subs.length ? `, a group of ${p.subs.length}` : ''
+        lines.push(`  ${p.parent ? '  ' : ''}${p.complete ? '✓' : p.id === b.current ? '→' : '·'} ${p.name}: ${p.done} of ${p.total} done${group}${when} (id ${shortId(p.id)})`)
+      }
+      if (b.vision.length) lines.push(`Vision board: ${b.vision.map((v) => ('src' in v && v.src ? `a picture (id ${shortId(v.id)})` : `"${v.quote}" (id ${shortId(v.id)})`)).join('; ')}`)
       const links = weekLinks(data.week, g.id)
       lines.push(links.length ? `This week: ${links.map((l) => `${DAY_LABEL[l.day]} ${describe(l.block).replace(/ \[goal:[^\]]*\]$/, '')}`).join('; ')}` : 'Nothing on this week for it.')
       for (const h of goalHabits(data, g.id)) lines.push(`Habit: ${h.name}, ${h.done} of ${h.total} this week.`)
@@ -1510,17 +1586,18 @@ const RAW_SPECS: ToolSpec[] = [
   },
   {
     name: 'set_goal_target',
-    description: 'Set or clear a goal\'s target date (YYYY-MM-DD, or "none") and its cover picture (an image URL, or "none").',
+    description: 'Set or clear a goal\'s why (the user\'s reason, in their words), its target date (YYYY-MM-DD, or "none") and its cover picture (an image URL, or "none").',
     inputSchema: {
       type: 'object',
       properties: {
         goal: { type: 'string', description: 'The goal, by name.' },
         target: { type: 'string', description: 'YYYY-MM-DD, or "none" to clear. Leave out to keep.' },
         cover: { type: 'string', description: 'Image URL, or "none" to clear. Leave out to keep.' },
+        why: { type: 'string', description: 'Why this goal matters, in the user\'s words; shown under its name. "none" clears it. Leave out to keep.' },
       },
       required: ['goal'],
     },
-    execute: ({ goal, target, cover }) => {
+    execute: ({ goal, target, cover, why }) => {
       const g = resolveGoal(str(goal))
       const patch: Partial<Block> = {}
       const t = str(target).trim()
@@ -1535,9 +1612,11 @@ const RAW_SPECS: ToolSpec[] = [
         else if (/^https:\/\/[^\s"'()\\]+$/i.test(c)) patch.src = c
         else throw new ToolError('The cover must be an https:// image address, or "none".')
       }
-      if (!Object.keys(patch).length) throw new ToolError('Give a target, a cover, or both.')
+      const w = str(why).trim()
+      if (w) patch.detail = w.toLowerCase() === 'none' ? undefined : w
+      if (!Object.keys(patch).length) throw new ToolError('Give a why, a target, a cover, or any of them.')
       useStore.getState().updateBlock({ kind: 'list', listId: g.pageId }, g.id, patch, goalParent(g))
-      return `Updated "${g.label}": ${[t && `target ${patch.target ?? 'cleared'}`, c && `cover ${patch.src ? 'set' : 'cleared'}`].filter(Boolean).join(', ')}.`
+      return `Updated "${g.label}": ${[w && `why ${patch.detail ? 'set' : 'cleared'}`, t && `target ${patch.target ?? 'cleared'}`, c && `cover ${patch.src ? 'set' : 'cleared'}`].filter(Boolean).join(', ')}.`
     },
   },
   {
@@ -1565,13 +1644,19 @@ const RAW_SPECS: ToolSpec[] = [
   },
   {
     name: 'edit_reward',
-    description: "Change a goal's reward: its title, its one-line why, or both.",
+    description: "Change a goal's reward: its title, its one-line why, its picture, or any of them.",
     inputSchema: {
       type: 'object',
-      properties: { goal: { type: 'string' }, reward: { type: 'string', description: 'The reward, by title or id.' }, title: { type: 'string' }, detail: { type: 'string', description: 'New why; "none" clears it.' } },
+      properties: {
+        goal: { type: 'string' },
+        reward: { type: 'string', description: 'The reward, by title or id.' },
+        title: { type: 'string' },
+        detail: { type: 'string', description: 'New why; "none" clears it.' },
+        picture: { type: 'string', description: 'An https:// image address for its picture, or "none".' },
+      },
       required: ['goal', 'reward'],
     },
-    execute: ({ goal, reward, title, detail }) => {
+    execute: ({ goal, reward, title, detail, picture }) => {
       const g = resolveGoal(str(goal))
       const r = childOf(g, 'reward', str(reward))
       const patch: Partial<Block> = {}
@@ -1579,7 +1664,13 @@ const RAW_SPECS: ToolSpec[] = [
       if (t) patch.text = esc(t)
       const d = str(detail).trim()
       if (d) patch.detail = d.toLowerCase() === 'none' ? undefined : d
-      if (!Object.keys(patch).length) throw new ToolError('Give a new title, detail, or both.')
+      const pic = str(picture).trim()
+      if (pic) {
+        if (pic.toLowerCase() === 'none') patch.src = undefined
+        else if (/^https:\/\/[^\s"'()\\]+$/i.test(pic)) patch.src = pic
+        else throw new ToolError('The picture must be an https:// image address, or "none".')
+      }
+      if (!Object.keys(patch).length) throw new ToolError('Give a new title, detail, picture, or any of them.')
       useStore.getState().updateBlock({ kind: 'list', listId: g.pageId }, r.id, patch, g.id)
       return `Updated reward "${plain(r.text)}" on "${g.label}".`
     },
@@ -1594,6 +1685,41 @@ const RAW_SPECS: ToolSpec[] = [
       const r = childOf(g, 'reward', str(reward))
       useStore.getState().deleteBlock({ kind: 'list', listId: g.pageId }, r.id, g.id)
       return `Removed reward "${plain(r.text)}" from "${g.label}". undo_last brings it back.`
+    },
+  },
+  {
+    name: 'add_vision',
+    description: "Add a line to a goal's vision board (what pulls the user forward: a quote, a picture in words), or a picture by https image address. In the user's words, when they gave some.",
+    inputSchema: {
+      type: 'object',
+      properties: { goal: { type: 'string' }, line: { type: 'string', description: 'The line. Give this or picture.' }, picture: { type: 'string', description: 'An https:// image address. Give this or line.' } },
+      required: ['goal'],
+    },
+    execute: ({ goal, line, picture }) => {
+      const g = resolveGoal(str(goal))
+      const l = str(line).trim()
+      const pic = str(picture).trim()
+      if (!l === !pic) throw new ToolError('Give a line or a picture, one at a time.')
+      const loc = { kind: 'list' as const, listId: g.pageId }
+      if (pic) {
+        if (!/^https:\/\/[^\s"'()\\]+$/i.test(pic)) throw new ToolError('The picture must be an https:// image address.')
+        useStore.getState().addBlock(loc, '', 'image', g.id, { src: pic, vision: true })
+        return `Added a picture to the vision board of "${g.label}".`
+      }
+      useStore.getState().addBlock(loc, esc(l), 'text', g.id, { vision: true })
+      return `Added "${l}" to the vision board of "${g.label}".`
+    },
+  },
+  {
+    name: 'remove_vision',
+    description: "Remove a line or picture from a goal's vision board, by its words or id (get_goal_board lists them).",
+    inputSchema: { type: 'object', properties: { goal: { type: 'string' }, item: { type: 'string', description: 'Words from the line, or the id.' } }, required: ['goal', 'item'] },
+    annotations: { consequentialHint: true },
+    execute: ({ goal, item }) => {
+      const g = resolveGoal(str(goal))
+      const v = visionOf(g, str(item))
+      useStore.getState().deleteBlock({ kind: 'list', listId: g.pageId }, v.id, g.id)
+      return `Removed ${v.src ? 'the picture' : `"${plain(v.text)}"`} from the vision board of "${g.label}". undo_last brings it back.`
     },
   },
   {
@@ -1616,15 +1742,50 @@ const RAW_SPECS: ToolSpec[] = [
   },
   {
     name: 'edit_phase',
-    description: "Rename one of a goal's phases.",
-    inputSchema: { type: 'object', properties: { goal: { type: 'string' }, phase: { type: 'string' }, name: { type: 'string' } }, required: ['goal', 'phase', 'name'] },
-    execute: ({ goal, phase, name }) => {
+    description:
+      "Change one of a goal's phases: rename it, set when it runs (start and end, YYYY-MM-DD or \"none\"; the end is its deadline), or move it inside a group phase, or out of one with parent \"none\". Groups go one level deep.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        goal: { type: 'string' },
+        phase: { type: 'string', description: 'The phase, by name or id.' },
+        name: { type: 'string', description: 'New name. Leave out to keep.' },
+        start: { type: 'string', description: 'YYYY-MM-DD, or "none". Leave out to keep.' },
+        end: { type: 'string', description: 'Deadline, YYYY-MM-DD, or "none". Leave out to keep.' },
+        parent: { type: 'string', description: 'A group phase to put it inside, or "none" to move it out. Leave out to keep.' },
+      },
+      required: ['goal', 'phase'],
+    },
+    execute: ({ goal, phase, name, start, end, parent }) => {
       const g = resolveGoal(str(goal))
       const p = childOf(g, 'phase', str(phase))
+      const kids = g.block.children ?? []
+      const patch: Partial<Block> = {}
+      const said: string[] = []
       const n = str(name).trim()
-      if (!n) throw new ToolError('Give the new name.')
-      useStore.getState().updateBlock({ kind: 'list', listId: g.pageId }, p.id, { text: esc(n) }, g.id)
-      return `Renamed phase "${plain(p.text)}" to "${n}".`
+      if (n) (patch.text = esc(n)), said.push(`renamed to "${n}"`)
+      const st = str(start).trim()
+      if (st) (patch.phaseStart = dateArg(st, 'Start')), said.push(`start ${patch.phaseStart ?? 'cleared'}`)
+      const en = str(end).trim()
+      if (en) (patch.phaseEnd = dateArg(en, 'End')), said.push(`end ${patch.phaseEnd ?? 'cleared'}`)
+      const from = patch.phaseStart ?? (st ? undefined : p.phaseStart)
+      const to = patch.phaseEnd ?? (en ? undefined : p.phaseEnd)
+      if (from && to && to < from) throw new ToolError(`The end (${to}) is before the start (${from}). Nothing was changed.`)
+      const pa = str(parent).trim()
+      if (pa) {
+        if (pa.toLowerCase() === 'none') (patch.phaseParent = undefined), said.push('moved out of its group')
+        else {
+          const grp = childOf(g, 'phase', pa)
+          if (grp.id === p.id) throw new ToolError('A phase cannot go inside itself.')
+          if (grp.phaseParent) throw new ToolError(`"${plain(grp.text)}" is already inside a group; groups go one level deep.`)
+          if (kids.some((k) => k.type === 'phase' && k.phaseParent === p.id)) throw new ToolError(`"${plain(p.text)}" is a group itself; move its phases out first, or put them in "${plain(grp.text)}" one by one.`)
+          patch.phaseParent = grp.id
+          said.push(`put inside "${plain(grp.text)}"`)
+        }
+      }
+      if (!said.length) throw new ToolError('Give a new name, a start, an end, or a parent.')
+      useStore.getState().updateBlock({ kind: 'list', listId: g.pageId }, p.id, patch, g.id)
+      return `Phase "${plain(p.text)}": ${said.join(', ')}.`
     },
   },
   {
@@ -1675,7 +1836,7 @@ const RAW_SPECS: ToolSpec[] = [
       required: ['item', 'phase'],
     },
     execute: ({ item, where, goal, phase }) => {
-      const f = findItem(str(item), str(where) || undefined)
+      const f = findItem(str(item), str(where) || undefined, str(goal) || undefined)
       const q = str(phase).trim()
       if (q.toLowerCase() === 'none') {
         useStore.getState().updateBlock(f.ref.loc, f.ref.id, { phaseId: undefined }, f.ref.parentId)
@@ -1798,10 +1959,11 @@ const RAW_SPECS: ToolSpec[] = [
   {
     name: 'set_goal_budget',
     description: 'Set the time a week set aside for a goal (such as 5h or 90m), or "none" to clear it.',
-    inputSchema: { type: 'object', properties: { goal: { type: 'string' }, budget: { type: 'string' } }, required: ['goal', 'budget'] },
-    execute: ({ goal, budget }) => {
+    inputSchema: { type: 'object', properties: { goal: { type: 'string' }, budget: { type: 'string', description: 'Such as 5h, 90m, or "none".' }, hours: { type: 'number', description: 'The same in hours, such as 15. Give this or budget.' } }, required: ['goal'] },
+    execute: ({ goal, budget, hours }) => {
       const g = resolveGoal(str(goal))
-      const raw = str(budget).trim()
+      const raw = str(budget).trim() || (hours !== undefined && hours !== null && str(hours).trim() ? `${Number(hours) * 60}m` : '')
+      if (!raw) throw new ToolError('Give budget (such as 5h) or hours (such as 15).')
       const minutes = raw.toLowerCase() === 'none' ? undefined : parseMinutes(raw)
       if (raw.toLowerCase() !== 'none' && !minutes) throw new ToolError(`"${raw}" is not a length of time; use 5h, 90m, or "none".`)
       useStore.getState().updateBlock({ kind: 'list', listId: g.pageId }, g.id, { budget: minutes ?? undefined }, goalParent(g))

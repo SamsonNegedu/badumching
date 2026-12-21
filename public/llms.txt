@@ -15,8 +15,11 @@ In browsers with WebMCP, the page registers these tools on document.modelContext
   goal_context (one goal's week, waiting list, past weeks and free hours, to propose next steps from),
   plan_goal (add the agreed next steps, linked; refused until the user has confirmed the exact list);
 - Reward board: get_goal_board (target, days left, rewards, phases with progress, current phase),
-  set_goal_target (target date and https cover), add_reward, edit_reward, remove_reward,
-  add_phase, edit_phase, move_phase, remove_phase, set_item_phase (put a step in a phase),
+  set_goal_target (why, target date and https cover), add_reward, edit_reward, remove_reward,
+  add_phase, edit_phase (rename, start and end dates, put in or out of a group), move_phase,
+  remove_phase, set_item_phase (put a step in a phase), add_vision, remove_vision,
+  add_items takes goal and phase to put steps straight into a phase; ids are found on any page,
+  and a goal narrows lookups to its steps; edit_reward sets a picture; set_goal_budget takes hours,
   draft_curriculum (context to propose phases and steps), apply_curriculum (write the agreed curriculum;
   refused until confirmed), propose_week_steps (this week's share of steps toward the target, not placed);
 - Goal status: set_goal_status (reached, paused, active), only when the user says so;

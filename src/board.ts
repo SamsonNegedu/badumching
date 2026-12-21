@@ -312,7 +312,12 @@ export function findPhase(data: AppData, phaseId: string): { name: string; goal:
     const i = phases.findIndex((p) => p.id === phaseId)
     if (i >= 0) {
       const reward = (g.block.children ?? []).find((b) => b.type === 'reward' && b.phaseId === phaseId)
-      return { name: plainText(phases[i].text).trim(), goal: g.name, next: phases[i + 1] ? plainText(phases[i + 1].text).trim() : undefined, reward: reward ? plainText(reward.text).trim() : undefined }
+      // The next stage still to do, by its name, or by number while it has the default name.
+      const kids = g.block.children ?? []
+      const j = phases.findIndex((p, k) => k > i && !kids.some((c) => c.type === 'phase' && c.phaseParent === p.id))
+      const nextName = j >= 0 ? plainText(phases[j].text).trim() : undefined
+      const next = nextName === 'New phase' ? `stage ${j + 1}` : nextName
+      return { name: plainText(phases[i].text).trim(), goal: g.name, next, reward: reward ? plainText(reward.text).trim() : undefined }
     }
   }
   return undefined
@@ -329,10 +334,19 @@ export interface StepRef {
 
 /** A phase's steps that can still be edited: this week's days and every page; done ones last. */
 export function phaseSteps(data: AppData, phaseId: string): StepRef[] {
+  return stepsWhere(data, (b) => b.phaseId === phaseId)
+}
+
+/** A goal's steps that sit in no phase: the whole plan of a small goal. */
+export function looseSteps(data: AppData, goalId: string): StepRef[] {
+  return stepsWhere(data, (b) => b.goalId === goalId && !b.phaseId)
+}
+
+function stepsWhere(data: AppData, match: (b: Block) => boolean): StepRef[] {
   const out: StepRef[] = []
   const walkIn = (blocks: Block[] | undefined, loc: Loc, where: string, parentId?: string) => {
     for (const b of blocks ?? []) {
-      if (b.type === 'todo' && b.phaseId === phaseId) out.push({ block: b, loc, parentId, where })
+      if (b.type === 'todo' && match(b)) out.push({ block: b, loc, parentId, where })
       walkIn(b.children, loc, where, b.id)
     }
   }

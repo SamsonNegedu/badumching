@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStore } from '../store'
-import { GeminiLiveClient, type ChatMessage, type LiveCallbacks, type LiveClient, type LiveStatus } from '../geminiLive'
-import { OpenAIRealtimeClient } from '../openaiLive'
+import { ASK_EVENT, GeminiLiveClient, type ChatMessage, type LiveCallbacks, type LiveClient, type LiveStatus, earlierTurns } from '../geminiLive'
+import { OpenAITextClient } from '../openaiText'
 import { voiceModel } from '../voice'
 import { AssistantSettings } from './AssistantSettings'
 import { Orb, type OrbMode } from './Orb'
@@ -95,6 +95,28 @@ function Message({ m, undoable, onUndo }: { m: ChatMessage; undoable: boolean; o
  * week. A live session hears, speaks and types, and acts on the planner through the same tools
  * the page offers agents. Typing works on its own; the microphone is a switch on top of it.
  */
+const CHAT_KEY = 'badumching.assistant.chat'
+const CHAT_MAX = 200
+
+/** The saved conversation; receipts lose their Undo, since the undo history does not survive a reload. */
+function loadChat(): ChatMessage[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHAT_KEY) ?? '[]') as ChatMessage[]
+    return Array.isArray(saved) ? saved.map((m) => (m.tool ? { ...m, tool: { ...m.tool, changed: false } } : m)) : []
+  } catch {
+    return []
+  }
+}
+
+function saveChat(messages: ChatMessage[]) {
+  try {
+    if (messages.length) localStorage.setItem(CHAT_KEY, JSON.stringify(messages.slice(-CHAT_MAX)))
+    else localStorage.removeItem(CHAT_KEY)
+  } catch {
+    // Storage full or blocked: the chat just isn't kept.
+  }
+}
+
 export function Assistant() {
   const open = useStore((s) => s.assistantOpen)
   const setOpen = useStore((s) => s.setAssistantOpen)
@@ -110,7 +132,9 @@ export function Assistant() {
 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [messages, setMessages] = useState<ChatMessage[]>(loadChat)
+  // The conversation survives a reload on this device; a new session is told how it went.
+  useEffect(() => saveChat(messages), [messages])
   const [draft, setDraft] = useState('')
   const [status, setStatus] = useState<LiveStatus>('idle')
   const [micOn, setMicOn] = useState(false)
@@ -121,6 +145,8 @@ export function Assistant() {
   const [pending, setPending] = useState(false)
 
   const clientRef = useRef<LiveClient | null>(null)
+  const messagesRef = useRef(messages)
+  messagesRef.current = messages
   // The same session, as rendering sees it: the ref is for the handlers, which need it at once.
   const [session, setSession] = useState<LiveClient | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
@@ -171,7 +197,9 @@ export function Assistant() {
       onUserDraft: setUserDraft,
       onMicChange: setMicOn,
     }
-    const c = voiceProvider === 'openai' ? new OpenAIRealtimeClient(voiceKey, callbacks) : new GeminiLiveClient(voiceKey, callbacks)
+    const earlier = earlierTurns(messagesRef.current)
+    // OpenAI: typing goes to a cheap text model; the mic opens a voice session.
+    const c = voiceProvider === 'openai' ? new OpenAITextClient(voiceKey, callbacks, () => messagesRef.current) : new GeminiLiveClient(voiceKey, callbacks, earlier)
     clientRef.current = c
     setSession(c)
     return c
@@ -190,6 +218,19 @@ export function Assistant() {
     ask(t)
     setDraft('')
   }
+
+  // Other screens ask on the person's behalf (a fresh goal's "Suggest steps").
+  useEffect(() => {
+    const onAsk = (e: Event) => {
+      const text = (e as CustomEvent<string>).detail
+      if (!text) return
+      setOpen(true)
+      ask(text)
+    }
+    window.addEventListener(ASK_EVENT, onAsk)
+    return () => window.removeEventListener(ASK_EVENT, onAsk)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reopen with the current session key
+  }, [voiceKey, voiceProvider])
 
   const toggleMic = () => {
     const c = client()
@@ -217,6 +258,7 @@ export function Assistant() {
   const clearHistory = () => {
     const wasListening = micOn
     endSession()
+    messagesRef.current = []
     setMessages([])
     if (wasListening) void client()?.startMic()
   }

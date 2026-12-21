@@ -95,6 +95,9 @@ function functionDeclarations() {
   })
 }
 
+/** Ask the assistant something from anywhere in the app: window event with the text as detail. */
+export const ASK_EVENT = 'badumching:ask'
+
 /** How the assistant handles the goal flows; read freely, propose, write only on a yes. */
 export const ASSISTANT_FLOWS = [
   'Read freely; propose changes; write only after the person agrees. Everything you write can be undone with undo_last.',
@@ -106,7 +109,15 @@ export const ASSISTANT_FLOWS = [
 ]
 
 /** What the model needs to know that the tool descriptions do not say: the date, and how to behave. */
-export function systemInstruction(): string {
+/** The last turns of a past session, as a note for the next one; tool results are left out. */
+export function earlierTurns(messages: ChatMessage[], max = 20): string {
+  const turns = messages.filter((m) => m.role === 'user' || m.role === 'model').slice(-max)
+  if (!turns.length) return ''
+  const lines = turns.map((m) => `${m.role === 'user' ? 'Them' : 'You'}: ${m.text.replace(/\s+/g, ' ').slice(0, 400)}`)
+  return `Earlier in this conversation, before the connection was restarted (carry on from it; the plan may have changed since, so read it again before acting):\n${lines.join('\n')}`
+}
+
+export function systemInstruction(earlier = ''): string {
   const { data } = useStore.getState()
   const now = new Date()
   const today = now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
@@ -122,6 +133,7 @@ export function systemInstruction(): string {
     'When a tool reports a problem, say what it said and offer the fix it suggests. undo_last takes back the last change if they change their mind.',
     ...ASSISTANT_FLOWS,
     'Replies are spoken aloud: one to three short sentences, plain words, no lists or markdown, no ids unless asked.',
+    earlier,
   ]
     .filter(Boolean)
     .join('\n')
@@ -200,10 +212,12 @@ export class GeminiLiveClient implements LiveClient {
 
   private apiKey: string
   private cb: LiveCallbacks
+  private earlier: string
 
-  constructor(apiKey: string, cb: LiveCallbacks) {
+  constructor(apiKey: string, cb: LiveCallbacks, earlier = '') {
     this.apiKey = apiKey
     this.cb = cb
+    this.earlier = earlier
   }
 
   get isReady() {
@@ -351,7 +365,7 @@ export class GeminiLiveClient implements LiveClient {
         responseModalities: ['AUDIO'],
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } },
       },
-      systemInstruction: { parts: [{ text: systemInstruction() }] },
+      systemInstruction: { parts: [{ text: systemInstruction(this.earlier) }] },
       tools: [{ functionDeclarations: functionDeclarations() }],
       inputAudioTranscription: {},
       outputAudioTranscription: {},

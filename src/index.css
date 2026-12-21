@@ -7220,10 +7220,13 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
 
 /* Shared chart extras: progress fill, grouped rows, stage states, locked rows, a target line, long spans. */
 .gantt.progress .gantt-bar { background: color-mix(in srgb, var(--row-b, var(--accent)) 20%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--row-b, var(--accent)) 45%, transparent); overflow: hidden; }
-.gantt.progress .gantt-name.in { color: var(--text); text-shadow: none; }
-.gantt-progress { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--row-a, var(--accent)), var(--row-b, var(--accent))); pointer-events: none; }
+.gantt.progress .gantt-name.in { color: var(--text); text-shadow: 0 1px 2px rgb(0 0 0 / 35%); }
+/* Muted fill so the name on top stays readable at any progress. */
+.gantt-progress { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, color-mix(in srgb, var(--row-a, var(--accent)) 55%, var(--surface)), color-mix(in srgb, var(--row-b, var(--accent)) 55%, var(--surface))); pointer-events: none; }
 .gantt-row.sub .gantt-bar { height: 22px; }
-.gantt-row.locked .gantt-bar { height: 10px; cursor: default; border-radius: 5px; }
+/* A group spans its stages: as tall as a stage, so its name fits inside; set apart by weight and a dashed edge. */
+.gantt-row.locked .gantt-bar { height: 24px; cursor: default; border-radius: 6px; }
+.gantt.progress .gantt-row.locked .gantt-bar { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--row-b, var(--accent)) 45%, transparent); background-image: repeating-linear-gradient(90deg, transparent 0 6px, color-mix(in srgb, var(--row-b, var(--accent)) 10%, transparent) 6px 7px); }
 .gantt-row.locked .gantt-name { font-weight: 700; }
 .gantt-row.now .gantt-bar { outline: 2px solid var(--row-b, var(--accent)); outline-offset: 2px; }
 .gantt-row.done .gantt-name { opacity: 0.6; }
@@ -7241,12 +7244,17 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
 .gantt-row.locked .gantt-len { display: none; }
 
 /* Goal board: why first, now second, the rest folded away. */
-.gb2 { max-width: 920px; }
+.gb2 { max-width: none; }
+.gb2-cols { display: grid; grid-template-columns: minmax(320px, 5fr) minmax(0, 7fr); gap: 32px; align-items: start; margin-bottom: 32px; }
+.gb2-cols > .gb2-why { position: sticky; top: 24px; margin: 0; }
+.gb2-now-col { min-width: 0; }
+.gb2-now-col .gb2-section:last-child { margin-bottom: 0; }
+@media (max-width: 1100px) { .gb2-cols { grid-template-columns: minmax(0, 1fr); } .gb2-cols > .gb2-why { position: static; } }
 .gb2-why { display: flex; flex-direction: column; gap: 14px; margin: 0 0 32px; padding: 24px 26px; border-radius: 20px; background: color-mix(in srgb, var(--goal) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--goal) 22%, var(--border)); }
 .gb2-why.ask { border-style: dashed; }
 .gb2 .gb2-why .gb-why { width: 100%; margin: 0; font-size: clamp(20px, 2.4vw, 26px); line-height: 1.35; color: var(--text); }
 .gb2-why .gb-why::placeholder { color: var(--muted); }
-.gb2-why-rewards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.gb2-why-rewards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .gb2-why-reward { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 14px; background: var(--surface); }
 .gb2-why-thumb { flex: none; width: 64px; height: 64px; border-radius: 10px; background-size: cover; background-position: center; color: var(--muted); font-size: 20px; }
 .gb2-why-thumb.empty { background: color-mix(in srgb, var(--goal) 16%, var(--surface)); }
@@ -7268,10 +7276,234 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
 .gb2-plan-more { border-top: 1px solid var(--border); padding-top: 14px; }
 .gb2-plan-more > summary { cursor: pointer; color: var(--muted); font-size: 14px; }
 .gb2-plan-more > summary:hover { color: var(--text); }
-.gb2-plan-body { display: flex; flex-direction: column; gap: 18px; padding-top: 16px; max-width: 520px; }
-.gb2-stage-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 320px; overflow: auto; }
-.gb2-stage-list li.sub { padding-left: 18px; }
-.gb2-stage-list button { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding: 6px 8px; border-radius: 8px; font-size: 14px; color: var(--text); text-align: left; }
+.gb2-plan-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr); gap: 20px; align-items: start; padding-top: 16px; }
+@media (max-width: 900px) { .gb2-plan-body { grid-template-columns: minmax(0, 1fr); } }
+.gb2-plan-card .gb2-row { gap: 16px; }
+.gb2-stage-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 2px 12px; max-height: 360px; overflow: auto; }
+.gb2-stage-list li.sub { padding-left: 14px; }
+.gb2-stage-list button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; font-size: 14px; color: var(--text); text-align: left; }
 .gb2-stage-list button:hover, .gb2-stage-list button.open { background: var(--hover); }
-.gb2-stage-list button.done span { color: var(--muted); text-decoration: line-through; }
+.gb2-sl-num { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 600; background: var(--hover); color: var(--muted); font-variant-numeric: tabular-nums; }
+.gb2-stage-list button.now .gb2-sl-num { background: var(--goal); color: #fff; }
+.gb2-stage-list button.done .gb2-sl-num { background: color-mix(in srgb, var(--goal) 25%, transparent); color: var(--goal); }
+.gb2-sl-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb2-stage-list button.done .gb2-sl-name { color: var(--muted); }
+.gb2-stage-list button.now em { color: var(--goal); font-weight: 600; }
 .gb2-stage-list em { font-style: normal; font-size: 12.5px; color: var(--muted); }
+
+/* Goal board v3: the why as subtitle, one journey line to the reward, settings as a sentence. */
+.gb3 .gb-name { font: inherit; letter-spacing: inherit; }
+.gb3-why { display: block; resize: none; field-sizing: content; width: min(60ch, 100%); padding: 0; border: 0; background: none; color: var(--muted); }
+.gb3-why::placeholder { color: var(--muted); opacity: 0.8; }
+.gb3-why:focus { color: var(--text); outline: none; }
+.gb3-back { display: inline; background: none; border: 0; padding: 0; cursor: pointer; }
+.gb3-back:hover { color: var(--text); }
+
+/* The line: a track with a lit portion up to where you are, stops sitting on it. */
+.gb3-journey { margin-top: 8px; display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'line dest' 'foot foot'; align-items: center; column-gap: 0; row-gap: 14px; margin: 0 0 40px; }
+.gb3-line { grid-area: line; position: relative; list-style: none; margin: 0; padding: 0 0 34px; display: flex; align-items: flex-start; justify-content: space-between; }
+.gb3-line::before, .gb3-line::after { content: ''; position: absolute; left: 0; top: 9px; height: 2px; border-radius: 1px; }
+.gb3-line::before { right: 0; background: repeating-linear-gradient(90deg, var(--border-strong) 0 6px, transparent 6px 11px); }
+.gb3-line::after { width: calc(var(--reached) * 100%); background: var(--goal); transform-origin: left; }
+@media (prefers-reduced-motion: no-preference) { .gb3-line::after { animation: gb3-draw 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s both; } }
+@keyframes gb3-draw { from { transform: scaleX(0); } }
+.gb3-stop, .gb3-gap { position: relative; z-index: 1; flex: 0 0 auto; }
+.gb3-stop > button { position: relative; display: block; width: 20px; height: 20px; padding: 0; border-radius: 50%; }
+.gb3-stop > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.gb3-dot { position: absolute; inset: 4px; border-radius: 50%; background: var(--bg); box-shadow: 0 0 0 2px var(--border-strong); transition: transform 0.15s; }
+.gb3-stop > button:hover .gb3-dot { transform: scale(1.3); }
+.gb3-stop.done .gb3-dot { background: var(--goal); box-shadow: 0 0 0 2px var(--goal); }
+.gb3-stop.here .gb3-dot { inset: 0; background: var(--goal); box-shadow: 0 0 0 5px color-mix(in srgb, var(--goal) 28%, transparent), 0 0 22px color-mix(in srgb, var(--goal) 55%, transparent); }
+.gb3-stop.open:not(.here) .gb3-dot { box-shadow: 0 0 0 2px var(--text); }
+.gb3-stop.prize .gb3-dot { border-radius: 2px; transform: rotate(45deg); }
+.gb3-stop-name { position: absolute; top: 28px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 14ch; font-size: 13px; line-height: 1.25; color: var(--muted); text-align: center; }
+.gb3-stop.here .gb3-stop-name { color: var(--text); font-weight: 600; }
+.gb3-stop:first-child .gb3-stop-name { left: 0; right: auto; transform: none; text-align: left; }
+.gb3-stop:last-child:not(:first-child) .gb3-stop-name { left: auto; right: 0; transform: none; text-align: right; }
+.gb3-gap button { padding: 1px 10px; border-radius: 999px; background: var(--bg); border: 1px dashed var(--border-strong); color: var(--muted); font-size: 12.5px; line-height: 18px; }
+.gb3-gap button:hover { color: var(--text); border-color: var(--muted); }
+
+/* The destination: a gem holding the reward picture. */
+.gb3-dest { grid-area: dest; display: flex; align-items: center; gap: 18px; padding: 0 0 34px 44px; }
+.gb3-gem { position: relative; flex: none; width: 76px; height: 76px; padding: 0; transform: rotate(45deg); border-radius: 14px; overflow: hidden; background-size: cover; background-position: center; box-shadow: 0 0 0 2px var(--border-strong); }
+.gb3-gem.empty { background: color-mix(in srgb, var(--goal) 14%, var(--surface)); }
+.gb3-gem.empty span::before { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; transform: rotate(-45deg); color: var(--muted); font-size: 22px; }
+.gb3-gem:not(.empty) { background-size: 142%; }
+.gb3-dest.ready .gb3-gem { box-shadow: 0 0 0 3px var(--goal), 0 0 30px color-mix(in srgb, var(--goal) 50%, transparent); }
+.gb3-gem:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.gb3-dest-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; width: 22ch; }
+.gb3-dest-title { resize: none; field-sizing: content; font: 600 19px/1.2 var(--display); color: var(--text); background: none; border: 0; padding: 0; width: 100%; text-align: left; outline: none; }
+.gb3-dest-title::placeholder, .gb3-dest-title.as-btn { color: var(--muted); }
+.gb3-dest-title:focus { box-shadow: 0 1px 0 var(--accent); }
+.gb3-dest-more input { font: inherit; font-size: 13.5px; color: var(--muted); background: none; border: 0; padding: 0; outline: none; }
+.gb3-line-foot { grid-area: foot; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; font-size: 13.5px; color: var(--muted); }
+.gb3-line-foot > span { color: var(--text); margin-right: auto; }
+.link-btn.quiet { color: var(--muted); }
+.link-btn.quiet:hover { color: var(--text); }
+
+/* Now beside this week. Now is the only card on the page. */
+.gb3-work { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 40px; align-items: start; margin-bottom: 40px; }
+.gb3-h { display: flex; align-items: baseline; gap: 14px; margin: 0 0 12px; font: 600 19px/1.2 var(--display); }
+.gb3-h .link-btn { font: inherit; font-size: 13.5px; font-weight: 400; }
+.gb3-then { display: block; margin-top: 12px; padding: 4px 2px; color: var(--muted); font-size: 14px; text-align: left; }
+.gb3-then b { color: var(--text); font-weight: 600; }
+.gb3-then:hover b { text-decoration: underline; }
+.gb3-side { display: flex; flex-direction: column; gap: 8px; }
+.gb3-side .gb3-h { margin-bottom: 4px; }
+.gb3-vision { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.gb3-vision-pic { position: relative; margin: 0; aspect-ratio: 1; border-radius: 10px; background-size: cover; background-position: center; }
+.gb3-vision-pic:hover .gb-x { opacity: 1; }
+.gb3-vision-pic .gb-x { position: absolute; top: 6px; right: 6px; opacity: 0; background: rgb(0 0 0 / 55%); color: #fff; border-radius: 50%; width: 22px; height: 22px; }
+.gb3-vision-quote { grid-column: 1 / -1; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--goal); }
+.gb3-vision-quote textarea { width: 100%; resize: none; field-sizing: content; background: none; border: 0; color: var(--text); font: italic 16px/1.4 var(--body-serif); outline: none; }
+.gb3-vision-add { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; font-size: 13.5px; }
+.gb3-vision-add input { flex: 1 1 160px; font: italic 15px var(--body-serif); color: var(--text); background: none; border: 0; padding: 4px 0; outline: none; }
+.gb3-vision-add input::placeholder { color: var(--muted); }
+
+/* Settings as a sentence. */
+.gb3-terms { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 10px 24px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 15px; }
+.gb3-terms p { margin: 0; max-width: 72ch; line-height: 2; }
+.gb3-terms input { font: inherit; color: var(--text); background: none; border: 0; border-bottom: 1px dashed var(--border-strong); border-radius: 0; padding: 0 2px; }
+.gb3-terms input:hover { border-bottom-color: var(--muted); }
+.gb3-terms input:focus { outline: none; border-bottom: 1px solid var(--accent); }
+.gb3-terms input[type='number'] { width: 3ch; text-align: center; }
+.gb3-terms input[type='date'] { color-scheme: light dark; }
+.gb3-est { color: var(--text); }
+.gb3-behind { color: var(--lapsed); }
+
+@media (max-width: 900px) {
+  .gb3-work { grid-template-columns: minmax(0, 1fr); }
+  .gb3-journey { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'line' 'dest' 'foot'; }
+  .gb3-dest { padding: 0; }
+}
+.gb3-ask { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 0 0 28px; font-size: 15px; }
+.gb3-ask label { color: var(--text); font-weight: 600; }
+.gb3-ask input { flex: 1 1 240px; font: inherit; color: var(--text); background: none; border: 0; border-bottom: 1px dashed var(--border-strong); padding: 4px 0; outline: none; }
+.gb3-ask input:focus { border-bottom: 1px solid var(--accent); }
+.gb3-work.solo { grid-template-columns: minmax(0, 1fr); }
+.gb3-work.solo .gb3-side:empty { display: none; }
+.gb3-stages-link { display: block; margin: 10px 12px 2px; font-size: 13.5px; }
+.gb-tpls { justify-content: flex-start; }
+.gb3-blank { font: inherit; color: var(--text); background: none; border: 0; border-bottom: 1px dashed var(--border-strong); padding: 0 2px; cursor: pointer; }
+.gb3-blank:hover { border-bottom-color: var(--muted); }
+.gb3-terms input[type='number'] { width: 5.5ch; -moz-appearance: textfield; }
+.gb3-terms input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; }
+.gb3-terms input[type='number']::placeholder { color: var(--muted); }
+
+/* First run: a fresh goal opens with why, the finish line, a date and ways to start. */
+.gb3-first { display: flex; flex-direction: column; gap: 24px; padding: 26px 28px 20px; border-radius: 20px; border: 1px solid var(--border); background: linear-gradient(180deg, color-mix(in srgb, var(--goal) 8%, var(--surface)), var(--surface) 60%); box-shadow: var(--shadow); }
+.gb3-first-ask { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.gb3-first-q { font-size: 12.5px; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); }
+.gb3-first-why { resize: none; field-sizing: content; width: 100%; padding: 0; border: 0; background: none; font: 600 clamp(20px, 2.4vw, 27px)/1.3 var(--display); letter-spacing: -0.01em; color: var(--text); outline: none; }
+.gb3-first-why::placeholder { color: var(--muted); opacity: 0.55; font-weight: 500; }
+.gb3-first-why:focus { box-shadow: 0 1px 0 var(--accent); }
+.gb3-first-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 18px 32px; padding-top: 20px; border-top: 1px solid var(--border); }
+.gb3-first-ask input { width: 100%; padding: 4px 0; border: 0; border-bottom: 1px dashed var(--border-strong); border-radius: 0; background: none; font: inherit; font-size: 16px; color: var(--text); outline: none; }
+.gb3-first-ask input::placeholder { color: var(--muted); opacity: 0.75; }
+.gb3-first-ask input:focus { border-bottom: 1px solid var(--accent); }
+.gb3-first-when { max-width: 220px; }
+.gb3-first-when input { width: auto; color-scheme: light dark; }
+.gb3-first-steps { display: flex; flex-direction: column; gap: 10px; padding-top: 18px; border-top: 1px solid var(--border); }
+.gb3-first-add { margin: 0; padding: 12px 14px; background: var(--bg); border-style: solid; }
+.gb3-first-add input { font-size: 15.5px; }
+.gb3-suggest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13.5px; color: var(--muted); }
+.gb3-suggest .ghost-btn, .gb3-first-foot .gb-tpls .ghost-btn { min-height: 34px; padding: 4px 12px; font-size: 13.5px; }
+.gb3-suggest .ghost-btn { border-color: color-mix(in srgb, var(--goal) 55%, var(--border-strong)); color: var(--text); }
+.gb3-suggest .ghost-btn:hover { border-color: var(--goal); background: color-mix(in srgb, var(--goal) 10%, transparent); }
+.gb3-first-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 13.5px; color: var(--muted); }
+@media (max-width: 600px) {
+  .gb3-first { padding: 20px 18px 16px; }
+}
+/* An empty vision strip is a card with two clear ways in, not one floating line. */
+.gb3-vision.empty { display: flex; flex-direction: column; gap: 6px; margin-top: 0; padding: 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.gb3-vision-lead { margin: 0 0 10px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.gb3-vision.empty .gb3-vision-add { flex-direction: column; align-items: stretch; gap: 12px; }
+.gb3-vision.empty .gb3-vision-add input { flex: none; width: 100%; border-bottom: 1px dashed var(--border-strong); }
+.gb3-vision.empty .gb3-vision-add input:focus { border-bottom-color: var(--accent); }
+.gb3-vision.empty .gb3-vision-add .ghost-btn { align-self: flex-start; min-height: 34px; padding: 4px 12px; font-size: 13.5px; }
+
+/* Stage labels never collide: each gets its share of the line, two lines at most. */
+.gb3-line { container-type: inline-size; }
+.gb3-stop-name { max-width: calc(100cqw / var(--slots, 1) - 14px); min-width: 11ch; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gb3-stop:first-child .gb3-stop-name, .gb3-stop:last-child .gb3-stop-name { max-width: calc(100cqw / var(--slots, 1) / 2 - 8px); }
+.gb3-stop-subs { position: absolute; top: -16px; left: 50%; transform: translateX(-50%); font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* The open stage: its name gets the full width; groups show their parts as chips. */
+.gb2-panel-head > div:first-child { flex: 1; min-width: 0; }
+.gb3-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px 2px; }
+.gb3-parts-group { font-size: 13px; color: var(--muted); margin-right: 4px; }
+.gb3-parts button { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); font-size: 13px; color: var(--text); }
+.gb3-parts button em { font-style: normal; font-size: 11.5px; color: var(--muted); }
+.gb3-parts button:hover { border-color: var(--border-strong); }
+.gb3-parts button.open { border-color: var(--goal); background: color-mix(in srgb, var(--goal) 12%, transparent); }
+.gb3-parts button.done { color: var(--muted); }
+.gb3-due { display: inline-flex; align-items: baseline; gap: 4px; margin-left: 12px; color: var(--muted); }
+.gb3-due input { font: inherit; color: var(--text); background: none; border: 0; border-bottom: 1px dashed var(--border-strong); padding: 0; color-scheme: light dark; }
+.gb3-due.behind, .gb3-due.behind input { color: var(--lapsed); }
+.gb3-dest { position: relative; }
+.gb3-dest-x { position: absolute; top: -6px; right: -6px; opacity: 0; width: 22px; height: 22px; border-radius: 50%; background: var(--raise, var(--surface)); color: var(--muted); }
+.gb3-dest:hover .gb3-dest-x, .gb3-dest-x:focus-visible { opacity: 1; }
+
+/* Side column: quiet blocks, one rhythm. Headings sit a step below Now. */
+.gb3-side { gap: 0; padding-top: 4px; }
+.gb3-side-block { padding: 0 0 22px; }
+.gb3-side-block + .gb3-side-block { padding-top: 20px; border-top: 1px solid var(--border); }
+.gb3-side-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.gb3-side-h { margin: 0 0 10px; font: 600 14px/1.3 var(--sans); color: var(--muted); }
+.gb3-side-head .gb3-side-h { margin-bottom: 8px; }
+.gb3-side-meta { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gb3-meter { display: block; height: 3px; margin: 0 0 10px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.gb3-meter > span { display: block; height: 100%; background: var(--goal); }
+.gb3-side .gb2-week li { padding: 5px 0; }
+.gb3-side .gb3-vision { margin-top: 0; gap: 10px; }
+.gb3-side .gb3-vision-quote textarea { font-size: 15px; }
+.gb3-side .gb3-vision-add { padding-top: 2px; }
+.gb3-side .gb3-vision-add input { font-size: 14px; }
+
+/* Long menus scroll inside themselves; the page stays put and the last action stays in reach. */
+.gb2-menu-pop { max-height: min(440px, 65vh); display: flex; flex-direction: column; overflow: hidden; width: max-content; max-width: 300px; }
+.gb2-menu-pop > * { flex: none; }
+.gb2-menu-pop > .gb2-menu-scroll { flex: 1 1 auto; }
+.gb2-menu-scroll { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; }
+.gb2-menu-scroll { margin: 4px -4px 0; padding: 0 4px; border-top: 1px solid var(--border); }
+.gb2-menu-last, .gb2-menu-scroll + [role='menuitem'] { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 8px 8px; }
+.gb2-menu-scroll + .gb2-menu-last { margin-top: 0; }
+.gb2-menu-sep { height: 1px; margin: 4px -4px; background: var(--border); }
+.gb2-menu-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.gb2-menu-pair button { justify-content: center; }
+.gb2-menu-label { padding: 6px 12px 2px; font-size: 12px; color: var(--muted); }
+
+/* An empty deadline is just words; the date field sits invisibly over them and opens on click. */
+.gb3-due { position: relative; }
+.gb3-due-add { font: inherit; color: var(--muted); padding: 0; text-decoration: underline dashed var(--border-strong); text-underline-offset: 3px; }
+.gb3-due-add:hover { color: var(--text); }
+/* Kept in the layout (zero size) so the picker can anchor to it. */
+.gb3-due.empty input { position: absolute; left: 0; bottom: 0; width: 0; height: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+
+/* A step with a fixed date (an exam, a submission): the date sits by the step, red once it has passed. */
+.gb3-step-due { flex: none; font-size: 12.5px; padding: 2px 8px; border-radius: 999px; background: var(--hover); color: var(--text); font-variant-numeric: tabular-nums; }
+.gb3-step-due.late { color: var(--lapsed); background: color-mix(in srgb, var(--lapsed) 14%, transparent); }
+.gb2-menu-date { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 10px; font-size: 13.5px; color: var(--text); border-top: 1px solid var(--border); margin-top: 4px; }
+.gb2-menu-date input { font: inherit; font-size: 13px; color: var(--text); background: none; border: 0; color-scheme: light dark; }
+
+/* An empty vision board offers the goal's why as its first line. */
+.gb3-vision-sugg { border: 1px dashed var(--border); border-radius: 8px; padding: 14px 16px; }
+.gb3-vision-src { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.gb3-vision-sugg p { margin: 0 0 10px; font-size: 16px; font-style: italic; line-height: 1.45; color: var(--text); }
+.gb3-vision-btns { display: flex; gap: 16px; font-size: 13px; }
+
+/* Settings on one line, the forecast on its own line beneath, never wrapping mid-sentence. */
+.gb3-terms p { max-width: none; }
+.gb3-terms input[type='date'] { field-sizing: content; }
+.gb3-est, .gb3-behind { display: block; line-height: 1.5; font-size: 14px; }
+.gb3-est { color: var(--muted); }
+.gb3-behind { margin-top: 2px; }
+
+/* Goal options: reach, pause or delete, from the header. */
+.gb3-goal-more { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); background: none; color: var(--text); font-size: 16px; line-height: 1; cursor: pointer; }
+.gb3-goal-more:hover, .gb3-goal-more[aria-expanded='true'] { background: var(--hover); }
+.view-tools .gb2-menu-pop { right: 0; left: auto; }
+.gb2-menu-pop button small { display: block; font-size: 12px; color: var(--muted); margin-top: 1px; }
+.gb3-goal-confirm { display: flex; flex-direction: column; gap: 10px; padding: 10px; max-width: 260px; font-size: 13px; color: var(--text); white-space: normal; }
+.gb3-goal-confirm div { display: flex; justify-content: flex-end; gap: 8px; }
+.gb2-menu-pop button:has(> small) { flex-direction: column; align-items: flex-start; gap: 0; }

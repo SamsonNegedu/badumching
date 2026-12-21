@@ -1,4 +1,5 @@
 import { TOOL_SPECS, clipOutput } from './webmcp'
+import { SEARCH_TOOL, searchWeb } from './webSearch'
 import { useStore } from './store'
 import { briefDescription } from './geminiText'
 import { fromBase64, pcm16, systemInstruction, tap, toBase64, uid, type LiveCallbacks, type LiveClient } from './geminiLive'
@@ -19,12 +20,15 @@ type Json = Record<string, unknown>
 
 /** Every planner tool as a Realtime function; the specs are plain JSON Schema already. */
 function realtimeTools() {
-  return TOOL_SPECS.map((spec) => ({
-    type: 'function',
-    name: spec.name,
-    description: briefDescription(spec.description),
-    parameters: spec.inputSchema ?? { type: 'object', properties: {} },
-  }))
+  return [
+    ...TOOL_SPECS.map((spec) => ({
+      type: 'function',
+      name: spec.name,
+      description: briefDescription(spec.description),
+      parameters: spec.inputSchema ?? { type: 'object', properties: {} },
+    })),
+    SEARCH_TOOL,
+  ]
 }
 
 interface FunctionCallItem {
@@ -55,10 +59,12 @@ export class OpenAIRealtimeClient implements LiveClient {
 
   private apiKey: string
   private cb: LiveCallbacks
+  private earlier: string
 
-  constructor(apiKey: string, cb: LiveCallbacks) {
+  constructor(apiKey: string, cb: LiveCallbacks, earlier = '') {
     this.apiKey = apiKey
     this.cb = cb
+    this.earlier = earlier
   }
 
   get isReady() {
@@ -177,7 +183,7 @@ export class OpenAIRealtimeClient implements LiveClient {
     const pcm = { type: 'audio/pcm', rate: RATE }
     return {
       type: 'realtime',
-      instructions: systemInstruction(),
+      instructions: systemInstruction(this.earlier),
       tools: realtimeTools(),
       tool_choice: 'auto',
       audio: {
@@ -267,9 +273,10 @@ export class OpenAIRealtimeClient implements LiveClient {
       let result: string
       let error = false
       try {
-        if (!spec) throw new Error(`No tool called "${name}".`)
         const args = argText ? (JSON.parse(argText) as Json) : {}
-        result = clipOutput(String(await spec.execute(args)))
+        if (name === SEARCH_TOOL.name) result = clipOutput(await searchWeb(this.apiKey, String(args.query ?? '')))
+        else if (!spec) throw new Error(`No tool called "${name}".`)
+        else result = clipOutput(String(await spec.execute(args)))
       } catch (err) {
         result = (err as Error).message || String(err)
         error = true

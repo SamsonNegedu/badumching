@@ -1,26 +1,30 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useStore, newBlock, type Loc } from '../store'
-import { cssUrl, daysBetween, goalBoard, goalForecast, parentOf, pastPhaseSteps, phaseSteps, STARTERS, type Board } from '../board'
+import { cssUrl, daysBetween, goalBoard, goalForecast, looseSteps, parentOf, pastPhaseSteps, phaseSteps, STARTERS, type Board, type Phase, type StepRef } from '../board'
 import { dayCapacity, dayLoad, formatMinutes, stripDuration, totalMinutes } from '../capacity'
 import { celebrateGoal } from '../celebration'
 import { goalHabits, goalNotes } from '../daily'
+import { ASK_EVENT } from '../geminiLive'
 import { goalById, goalHue, weekLinks } from '../goals'
 import { plainText } from '../text'
 import { toISODate } from '../week'
 import { PHOTO, optimizeImage } from '../images'
 import type { Block, DayKey } from '../types'
-import { Cover } from './Cover'
+import { Cover, type CoverHandle } from './Cover'
 import { useTint } from './useTint'
 
 /**
- * A goal's board, in the order you need it: why you're doing it (reason, reward, vision), what
- * you're doing now (the open phase and this week), then the whole plan and settings, folded away.
+ * A goal's board: the name with its why as the subtitle, the way there as one line ending at the
+ * reward, what you're doing now beside this week, and the settings as one editable sentence.
  */
 
 const DAY_SHORT: Record<DayKey, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', weekend: 'Weekend', notes: 'Notes' }
 const PLAN_DAYS: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'weekend']
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 const fmtDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+/** Work left as people say it: minutes and hours up to a day's worth, then rounded hours. */
+const amount = (m: number) => (m >= 600 ? `${Math.round(m / 60)} hours` : formatMinutes(m))
+const fmtShort = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 const seedOf = (id: string) => [...id].reduce((n, c) => n + c.charCodeAt(0), 0)
 
 /** Ask for a picture, shrink it, hand back a data URL (sync hosts it later). */
@@ -64,21 +68,6 @@ function Menu({ label, button, className = '', children }: { label: string; butt
   )
 }
 
-function Ring({ value }: { value: number }) {
-  const r = 38
-  const c = 2 * Math.PI * r
-  const pct = Math.round(value * 100)
-  return (
-    <div className="gb2-ring">
-      <svg width="88" height="88" viewBox="0 0 88 88" role="img" aria-label={`${pct} percent of steps done`}>
-        <circle cx="44" cy="44" r={r} className="gb2-ring-track" />
-        <circle cx="44" cy="44" r={r} className="gb2-ring-fill" strokeDasharray={`${c * value} ${c}`} transform="rotate(-90 44 44)" />
-      </svg>
-      <span>{pct}%</span>
-    </div>
-  )
-}
-
 export function GoalBoardView({ goalId }: { goalId: string }) {
   const data = useStore((s) => s.data)
   const { updateBlock, addBlock, deleteBlock, insertBlocks, setView } = useStore.getState()
@@ -87,7 +76,15 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
   const board = goal ? goalBoard(data, goalId, today) : undefined
   const [open, setOpen] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [planOpen, setPlanOpen] = useState(false)
+  const [stagesOpen, setStagesOpen] = useState(false)
+  const [coverOpen, setCoverOpen] = useState(false)
+  const [dateOpen, setDateOpen] = useState(false)
+  const coverRef = useRef<CoverHandle>(null)
+  useEffect(() => {
+    const onOpen = (e: Event) => setOpen((e as CustomEvent<string>).detail)
+    window.addEventListener('gb3-open', onOpen)
+    return () => window.removeEventListener('gb3-open', onOpen)
+  }, [])
   const tint = useTint(board?.cover)
   const forecast = goal ? goalForecast(data, goalId, today) : undefined
 
@@ -133,7 +130,6 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
     setGoal({ children: kids.filter((b) => b.id !== id).map((b) => (b.phaseParent === id ? { ...b, phaseParent: undefined } : b)) })
     setOpen(null)
   }
-  const large = board.phases.length > 6 || board.phases.some((p) => p.subs.length > 0)
   const starter = (key: keyof typeof STARTERS) => insertBlocks(loc, undefined, STARTERS[key].map((name) => newBlock('phase', esc(name))), goal.id, false)
 
   const status = goal.block.achieved
@@ -147,36 +143,67 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
           : undefined
 
   const now = board.phases.find((p) => p.id === board.current)
-  const roadmap = () => setView({ name: 'goal', goalId: goal.id, roadmap: true })
+  const loose = looseSteps(data, goal.id)
+  const hasSteps = loose.length > 0 || board.phases.some((p) => p.total > 0)
+  const weekBusy = weekLinks(data.week, goal.id).length > 0 || goalHabits(data, goal.id).length > 0
+  const why = goal.block.detail
+  const firstReward = board.rewards[0]
+  // A goal with nothing in it yet gets the guided start instead of an empty list.
+  const fresh = !goal.block.achieved && !goal.block.paused && !hasSteps && board.phases.length === 0
+  const budgetInput = (
+    <input
+      key={goal.block.budget ?? 0}
+      id="gb-budget"
+      type="number"
+      aria-label="Hours a week"
+      min={0}
+      max={80}
+      step={0.5}
+      placeholder="a few"
+      defaultValue={goal.block.budget ? goal.block.budget / 60 : ''}
+      onBlur={(e) => {
+        const h = Number(e.target.value)
+        setGoal({ budget: h > 0 ? Math.round(Math.min(h, 80) * 60) : undefined })
+      }}
+    />
+  )
   const panel = shown && (
     <PhasePanel key={shown.id} board={board} phaseId={shown.id} goalId={goal.id} goalLoc={loc} onMove={(dir) => movePhase(shown.id, dir)} onRemove={() => removePhase(shown.id)} />
   )
+  const nextUp = (() => {
+    const leaves = board.phases.filter((p) => !p.subs.length)
+    const i = leaves.findIndex((p) => p.id === shown?.id)
+    return i >= 0 ? leaves.slice(i + 1).find((p) => !p.complete) : undefined
+  })()
 
   return (
-    <div className="view goal-board gb2" style={style}>
-      <Cover cover={board.cover} pos={goal.block.pos ?? 50} searchHint={goal.name} onCover={(cover) => setGoal({ src: cover })} onPos={(pos) => setGoal({ pos })} onHide={() => setGoal({ src: undefined })} />
+    <div className="view goal-board gb2 gb3" style={style}>
+      {/* No blank banner: the cover appears once there's a picture, seeded by the goal's name. */}
+      {(board.cover || coverOpen) && (
+        <Cover
+          ref={coverRef}
+          cover={board.cover}
+          pos={goal.block.pos ?? 50}
+          searchHint={goal.name}
+          onCover={(cover) => {
+            setGoal({ src: cover })
+            if (!cover) setCoverOpen(false)
+          }}
+          onPos={(pos) => setGoal({ pos })}
+          onHide={() => (setGoal({ src: undefined }), setCoverOpen(false))}
+        />
+      )}
 
-      <header className="gb2-hero">
-        <div className="gb2-hero-main">
-          <button className="gb2-back" onClick={() => setView({ name: 'goals' })}>
-            ← Goals
-          </button>
-          <div className="gb2-chips">
-            {status && <span className={'gb2-chip ' + status.tone}>{status.label}</span>}
-            {board.target && !goal.block.achieved && (
-              <span className="gb2-chip">
-                Due {fmtDate(board.target)}
-                {board.daysLeft !== undefined && board.daysLeft >= 0 ? ` · ${board.daysLeft} days` : ''}
-              </span>
-            )}
-            {goal.block.budget ? <span className="gb2-chip">{formatMinutes(goal.block.budget)} a week</span> : null}
-          </div>
+      {/* Same header as the week: title and why sit on the cover, facts on the right. */}
+      <header className="view-head week-head gb3-head">
+        <div className="view-heading">
           <h1 className="view-title">
             <input
               key={goal.name}
               className="gb-name"
               aria-label="Goal name"
               defaultValue={goal.name}
+              autoFocus={fresh && goal.name === 'New goal'}
               onFocus={(e) => goal.name === 'New goal' && e.currentTarget.select()}
               onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
               onBlur={(e) => {
@@ -185,20 +212,87 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
               }}
             />
           </h1>
+          {/* A fresh goal asks the why in the guided start below; once it has substance, it sits here. */}
+          {!fresh && (
+            <textarea
+              key={why ?? ''}
+              id="gb-why"
+              aria-label="Why this matters to you"
+              rows={1}
+              className="week-intention gb3-why"
+              placeholder="Why are you doing this?"
+              defaultValue={why ?? ''}
+              onBlur={(e) => setGoal({ detail: e.target.value.trim() || undefined })}
+            />
+          )}
         </div>
-        <div className="gb2-hero-side">
-          {/* Progress only once there is some; finishing is the moment to mark it. */}
-          {board.progress > 0 && <Ring value={board.progress} />}
-          {goal.block.achieved ? (
-            <button className="ghost-btn" onClick={() => setGoal({ achieved: undefined })}>
-              Reopen
+        <div className="view-tools">
+          <button className="view-range gb3-back" onClick={() => setView({ name: 'goals' })}>
+            All goals
+          </button>
+          {status && (
+            <span className={'gb2-chip ' + status.tone} title={forecast?.finish && board.target ? `At ${formatMinutes(goal.block.budget ?? 0)} a week you finish around ${fmtDate(forecast.finish)}; due ${fmtDate(board.target)}` : undefined}>
+              {status.label}
+            </span>
+          )}
+          <Menu label="Goal options" className="gb3-goal-more" button="⋯">
+            {(close) => (
+              <>
+                {goal.block.achieved ? (
+                  <button role="menuitem" onClick={() => (setGoal({ achieved: undefined }), close())}>
+                    Reopen goal
+                  </button>
+                ) : (
+                  <>
+                    {hasSteps && (
+                      <button role="menuitem" onClick={() => (achieve(), close())}>
+                        Mark as reached
+                      </button>
+                    )}
+                    <button role="menuitem" onClick={() => (setGoal({ paused: goal.block.paused ? undefined : true }), close())}>
+                      {goal.block.paused ? 'Resume goal' : 'Pause goal'}
+                      <small>{goal.block.paused ? 'Back on Today and the week' : 'Off Today and the week until you resume'}</small>
+                    </button>
+                  </>
+                )}
+                {confirmDelete ? (
+                  <div className="gb3-goal-confirm">
+                    <span>Delete the goal, its rewards and stages? Its steps stay, unlinked.</span>
+                    <div>
+                      <button className="ghost-btn" onClick={() => setConfirmDelete(false)}>
+                        Keep it
+                      </button>
+                      <button
+                        className="primary-btn small danger"
+                        onClick={() => {
+                          const keep = kids.filter((b) => b.type !== 'reward' && b.type !== 'phase' && !b.vision).map((b) => (b.goalId === goal.id ? { ...b, goalId: undefined, phaseId: undefined } : b))
+                          setGoal({ children: keep })
+                          deleteBlock(loc, goal.id, goalParent)
+                          setView({ name: 'goals' })
+                        }}
+                      >
+                        Delete goal
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button role="menuitem" className="danger gb2-menu-last" onClick={() => setConfirmDelete(true)}>
+                    Delete goal…
+                  </button>
+                )}
+              </>
+            )}
+          </Menu>
+          {!board.cover && !coverOpen && (
+            <button
+              className="view-meta link-btn quiet"
+              onClick={() => {
+                setCoverOpen(true)
+                requestAnimationFrame(() => (useStore.getState().data.settings.unsplashKey ? coverRef.current?.unsplash() : coverRef.current?.upload()))
+              }}
+            >
+              Add a cover
             </button>
-          ) : (
-            board.progress >= 1 && (
-              <button className="primary-btn gb2-reach" onClick={achieve}>
-                Mark reached
-              </button>
-            )
           )}
         </div>
       </header>
@@ -209,13 +303,7 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
           <button className="primary-btn small" onClick={achieve}>
             I reached it
           </button>
-          <button
-            className="ghost-btn"
-            onClick={() => {
-              setPlanOpen(true)
-              requestAnimationFrame(() => document.getElementById('gb-target')?.focus())
-            }}
-          >
+          <button className="ghost-btn" onClick={() => setDateOpen(true)}>
             Pick a new date
           </button>
           <button className="ghost-btn" onClick={() => setGoal({ paused: true })}>
@@ -224,137 +312,245 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
         </div>
       )}
 
-      <Why board={board} goalId={goal.id} goalLoc={loc} why={goal.block.detail} onWhy={(detail) => setGoal({ detail })} />
+      {/* Guided setup: after the why, ask for the reward; the first step is asked in Now. */}
+      {!fresh && why && !firstReward && (
+        <form
+          className="gb3-ask"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const v = new FormData(e.currentTarget).get('reward')?.toString().trim()
+            if (v) addBlock(loc, esc(v), 'reward', goal.id)
+          }}
+        >
+          <label htmlFor="gb3-reward">What’s waiting at the end?</label>
+          <input id="gb3-reward" name="reward" placeholder="A treat, a trip, a quiet weekend…" autoComplete="off" onBlur={(e) => e.currentTarget.form?.requestSubmit()} />
+        </form>
+      )}
 
-      <section className="gb2-section" aria-labelledby="gb2-now">
-        <div className="gb2-section-head">
-          <h2 id="gb2-now">Now</h2>
-        </div>
-        {board.phases.length > 0 && shown ? (
-          <>
-            {large ? <StageLine board={board} /> : <PathCards board={board} shown={shown.id} onPick={setOpen} />}
-            {shown.id !== board.current && now && (
-              <button className="gb2-back-now" onClick={() => setOpen(null)}>
-                ← Back to now: {now.name}
+      {(board.phases.length > 0 || loose.length > 0 || firstReward) && (
+      <Journey
+        board={board}
+        steps={loose}
+        shown={shown?.id}
+        onPick={setOpen}
+        onAddPhase={() => addBlock(loc, 'New phase', 'phase', goal.id)}
+        onRoadmap={() => setView({ name: 'goal', goalId: goal.id, roadmap: true })}
+        destination={firstReward && <Destination board={board} goalId={goal.id} goalLoc={loc} achieved={goal.block.achieved} canReach={hasSteps} onReach={achieve} onReopen={() => setGoal({ achieved: undefined })} />}
+      />
+      )}
+
+      <div className={'gb3-work' + (fresh && !weekBusy ? ' solo' : '')}>
+        <section className="gb3-now" aria-labelledby="gb2-now">
+          {fresh ? (
+            <>
+              <h2 id="gb2-now" className="gb3-h">
+                Start here
+              </h2>
+              <FirstRun name={goal.name} why={why} board={board} goalId={goal.id} goalLoc={loc} setGoal={setGoal} firstReward={firstReward} starter={starter} />
+            </>
+          ) : (
+            <>
+          <h2 id="gb2-now" className="gb3-h">
+            {/* Named relative to where you are: a stage behind you is looked back on, not ahead to. */}
+            {!shown || !now || shown.id === now.id ? 'Now' : board.phases.indexOf(shown) < board.phases.indexOf(now) ? 'Looking back' : 'Looking ahead'}
+            {shown && now && shown.id !== now.id && (
+              <button className="link-btn" onClick={() => setOpen(null)}>
+                Return to now ({stageTitle(board, now)})
               </button>
             )}
-            {panel}
-            {large && <UpNext board={board} after={shown.id} onPick={setOpen} />}
-          </>
-        ) : (
-          <div className="gb2-card gb2-empty-path">
-            <h3>No phases yet</h3>
-            <p>A small goal needs none. For a bigger one, break the way there into stages, or start from a template.</p>
-            <div className="gb-tpls">
-              {(Object.keys(STARTERS) as (keyof typeof STARTERS)[]).map((k) => (
-                <button key={k} className="ghost-btn" onClick={() => starter(k)}>
-                  {k}
+          </h2>
+          {board.phases.length > 0 && shown ? (
+            <>
+              {panel}
+              {nextUp && (
+                <button className="gb3-then" onClick={() => setOpen(nextUp.id)}>
+                  Then <b>{stageTitle(board, nextUp)}</b>
+                  {nextUp.start && <span>, from {fmtDate(nextUp.start)}</span>}
                 </button>
-              ))}
-              <button className="ghost-btn" onClick={() => addBlock(loc, 'New phase', 'phase', goal.id)}>
-                Blank phase
-              </button>
+              )}
+            </>
+          ) : stagesOpen ? (
+            <div className="gb2-card gb2-empty-path">
+              <h3>Break the way there into stages</h3>
+              <p>Start from a template or a blank stage. Your steps so far stay where they are.</p>
+              <div className="gb-tpls">
+                {(Object.keys(STARTERS) as (keyof typeof STARTERS)[]).map((k) => (
+                  <button key={k} className="ghost-btn" onClick={() => starter(k)}>
+                    {k}
+                  </button>
+                ))}
+                <button className="ghost-btn" onClick={() => addBlock(loc, 'New phase', 'phase', goal.id)}>
+                  Blank stage
+                </button>
+                <button className="link-btn quiet" onClick={() => setStagesOpen(false)}>
+                  Keep it as a list
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-        <ThisWeek goalId={goal.id} />
-      </section>
+          ) : (
+            <LooseSteps board={board} goalId={goal.id} goalLoc={loc} onStages={() => setStagesOpen(true)} />
+          )}
+            </>
+          )}
+        </section>
+        <aside className="gb3-side">
+          {weekBusy && <ThisWeek goalId={goal.id} />}
+          {/* A fresh goal asks its why and finish line in the start card; the vision strip joins once it has begun. */}
+          {!fresh && (
+            <section className="gb3-side-block" aria-labelledby="gb3-pull">
+              <h2 id="gb3-pull" className="gb3-side-h">What pulls you forward</h2>
+              <VisionStrip board={board} goalId={goal.id} goalLoc={loc} why={why ? plainText(why) : ''} />
+            </section>
+          )}
+        </aside>
+      </div>
 
       <Notes goalId={goal.id} />
 
-      <details className="gb2-plan-more" open={planOpen} onToggle={(e) => setPlanOpen(e.currentTarget.open)}>
-        <summary>The whole plan and settings</summary>
-        <div className="gb2-plan-body">
-          {board.phases.length > 0 && (
-            <div className="gb2-row">
-              <button className="ghost-btn" onClick={roadmap}>
-                Roadmap with dates →
-              </button>
-              <button className="ghost-btn" onClick={() => addBlock(loc, 'New phase', 'phase', goal.id)}>
-                + Add a phase
-              </button>
-            </div>
-          )}
-          {large && <StageList board={board} shown={shown?.id} onPick={setOpen} />}
-          <section className="gb2-facts" aria-label="Goal settings">
-            <label className="gb2-fact">
-              <span>Target</span>
-              <input id="gb-target" type="date" value={board.target ?? ''} onChange={(e) => setGoal({ target: e.target.value || undefined })} />
-            </label>
-            <label className="gb2-fact">
-              <span>Hours a week</span>
-              <input
-                key={goal.block.budget ?? 0}
-                id="gb-budget"
-                type="number"
-                min={0}
-                max={80}
-                step={0.5}
-                placeholder="–"
-                defaultValue={goal.block.budget ? goal.block.budget / 60 : ''}
-                onBlur={(e) => {
-                  const h = Number(e.target.value)
-                  setGoal({ budget: h > 0 ? Math.round(Math.min(h, 80) * 60) : undefined })
-                }}
-              />
-            </label>
-            {!goal.block.achieved && forecast && forecast.steps > 0 && (
-              <div className={'gb2-fact' + (forecast.onTrack === false ? ' behind' : '')}>
-                <span>Estimated left</span>
-                <span>
-                  {formatMinutes(forecast.remaining) || 'No time'}
-                  {forecast.unestimated ? ` · ${forecast.unestimated} unsized` : ''}
-                </span>
-              </div>
-            )}
-            {!goal.block.achieved && forecast?.onTrack === false && board.target && (
-              <p className="gb2-hint">
-                About {Math.max(1, Math.round(daysBetween(forecast.finish!, board.target) / -7))} weeks past target
-                {forecast.neededPerWeek ? `; needs ${formatMinutes(forecast.neededPerWeek)} a week` : ''}.
-              </p>
-            )}
-            {confirmDelete ? (
-              <div className="gb2-confirm">
-                <p>Delete this goal, its rewards, vision and path? Its steps stay, unlinked.</p>
-                <div className="gb2-row">
-                  <button className="ghost-btn" onClick={() => setConfirmDelete(false)}>
-                    Keep it
-                  </button>
-                  <button
-                    className="primary-btn small danger"
-                    onClick={() => {
-                      const keep = kids
-                        .filter((b) => b.type !== 'reward' && b.type !== 'phase' && !b.vision)
-                        .map((b) => (b.goalId === goal.id ? { ...b, goalId: undefined, phaseId: undefined } : b))
-                      setGoal({ children: keep })
-                      deleteBlock(loc, goal.id, goalParent)
-                      setView({ name: 'goals' })
-                    }}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="gb2-row">
-                {!goal.block.achieved && board.progress < 1 && (
-                  <button className="ghost-btn" onClick={achieve}>
-                    Mark reached
-                  </button>
-                )}
-                {!goal.block.achieved && (
-                  <button className="ghost-btn" onClick={() => setGoal({ paused: goal.block.paused ? undefined : true })}>
-                    {goal.block.paused ? 'Resume' : 'Pause'}
-                  </button>
-                )}
-                <button className="ghost-btn subtle" onClick={() => setConfirmDelete(true)}>
-                  Delete
+      {/* Settings read as one sentence; each blank is editable in place. */}
+      <footer className="gb3-terms">
+        <p>
+          {fresh ? (
+            <>About {budgetInput} hours a week.</>
+          ) : (
+            <>
+              Finish by{' '}
+              {board.target || dateOpen ? (
+                <input
+                  id="gb-target"
+                  type="date"
+                  aria-label="Target date"
+                  autoFocus={dateOpen && !board.target}
+                  value={board.target ?? ''}
+                  onChange={(e) => setGoal({ target: e.target.value || undefined })}
+                  onBlur={() => setDateOpen(false)}
+                />
+              ) : (
+                <button className="gb3-blank" onClick={() => setDateOpen(true)}>
+                  pick a date
                 </button>
-              </div>
-            )}
-          </section>
+              )}
+              , about {budgetInput} hours a week.
+            </>
+          )}
+          {!goal.block.achieved && forecast && forecast.steps > 0 && forecast.remaining > 0 && (
+            <span className="gb3-est">
+              About {amount(forecast.remaining)} of work left
+              {forecast.finish && goal.block.budget ? `; at this pace you finish around ${fmtDate(forecast.finish)}` : ''}
+              {forecast.unestimated ? `, not counting ${forecast.unestimated} unsized ${forecast.unestimated === 1 ? 'step' : 'steps'}` : ''}.
+            </span>
+          )}
+          {!goal.block.achieved && forecast?.onTrack === false && board.target && (
+            <span className="gb3-behind">
+              That lands about {Math.max(1, Math.round(daysBetween(forecast.finish!, board.target) / -7))} weeks late
+              {forecast.neededPerWeek ? `; ${formatMinutes(forecast.neededPerWeek)} a week would make it` : ''}.
+            </span>
+          )}
+        </p>
+      </footer>
+    </div>
+  )
+}
+
+/**
+ * A fresh goal: the three questions worth answering first (why, what's waiting at the end, by
+ * when) and ways to start — a first step, a stage template, or the assistant breaking it down.
+ */
+function FirstRun({ name, why, board, goalId, goalLoc, setGoal, starter, firstReward }: { name: string; why?: string; board: Board; goalId: string; goalLoc: Loc; setGoal: (patch: Partial<Block>) => void; starter: (key: keyof typeof STARTERS) => void; firstReward?: Board['rewards'][number] }) {
+  const { addBlock, updateBlock } = useStore.getState()
+  const [text, setText] = useState('')
+  const askAssistant = () =>
+    window.dispatchEvent(new CustomEvent(ASK_EVENT, { detail: `I just created the goal “${name}”. Draft its curriculum and suggest the first few steps.` }))
+  const addStep = (t: string) => {
+    const trimmed = t.trim()
+    if (!trimmed) return
+    const { text: stepText, ...rest } = stepFrom(trimmed)
+    addBlock(goalLoc, stepText, 'todo', goalId, { goalId, ...rest })
+    setText('')
+  }
+  const saveReward = (raw: string) => {
+    const v = raw.trim()
+    if (!v) return
+    if (firstReward) {
+      if (v !== plainText(firstReward.title)) updateBlock(goalLoc, firstReward.id, { text: esc(v) }, goalId)
+    } else addBlock(goalLoc, esc(v), 'reward', goalId)
+  }
+  return (
+    <div className="gb3-first">
+      <div className="gb3-first-ask">
+        <label className="gb3-first-q" htmlFor="gb3-first-why">
+          Why does this matter to you?
+        </label>
+        <textarea
+          key={why ?? ''}
+          id="gb3-first-why"
+          rows={1}
+          autoFocus={!why && name !== 'New goal'}
+          className="gb3-first-why"
+          placeholder="In your own words — the line that pulls you back tomorrow."
+          defaultValue={why ?? ''}
+          onBlur={(e) => setGoal({ detail: e.target.value.trim() || undefined })}
+        />
+      </div>
+
+      <div className="gb3-first-row">
+        <div className="gb3-first-ask">
+          <label className="gb3-first-q" htmlFor="gb3-first-end">
+            What’s waiting at the end?
+          </label>
+          <input
+            key={firstReward ? firstReward.title : 'new'}
+            id="gb3-first-end"
+            placeholder="A treat, a trip, the look on their face…"
+            autoComplete="off"
+            defaultValue={firstReward ? named(firstReward.title) : ''}
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            onBlur={(e) => saveReward(e.target.value)}
+          />
         </div>
-      </details>
+        <div className="gb3-first-ask gb3-first-when">
+          <label className="gb3-first-q" htmlFor="gb3-first-when">
+            When’s this for?
+          </label>
+          <input id="gb3-first-when" type="date" value={board.target ?? ''} onChange={(e) => setGoal({ target: e.target.value || undefined })} />
+        </div>
+      </div>
+
+      <div className="gb3-first-steps">
+        <label className="gb3-first-q" htmlFor="gb3-first-step">
+          What’s the first thing to do?
+        </label>
+        <form
+          className="gb2-add gb3-first-add"
+          onSubmit={(e) => {
+            e.preventDefault()
+            addStep(text)
+          }}
+        >
+          <span aria-hidden="true">+</span>
+          <input id="gb3-first-step" autoFocus={!!why && name !== 'New goal'} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type a step — e.g. “Read chapter 4 · 2h”" />
+        </form>
+        <div className="gb3-suggest">
+          <span>Not sure where to begin?</span>
+          <button type="button" className="ghost-btn" onClick={askAssistant}>
+            Suggest steps with the assistant
+          </button>
+        </div>
+      </div>
+
+      <div className="gb3-first-foot">
+        <span>Too big for one list?</span>
+        <div className="gb-tpls">
+          {(Object.keys(STARTERS) as (keyof typeof STARTERS)[]).map((k) => (
+            <button key={k} className="ghost-btn" onClick={() => starter(k)}>
+              {k}
+            </button>
+          ))}
+          <button className="ghost-btn" onClick={() => addBlock(goalLoc, 'New phase', 'phase', goalId)}>
+            Blank stage
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -365,83 +561,96 @@ function PhasePanel({ board, phaseId, goalId, goalLoc, onMove, onRemove }: { boa
   const { updateBlock, deleteBlock, addBlock } = useStore.getState()
   const [text, setText] = useState('')
   const phase = board.phases.find((p) => p.id === phaseId)!
+  const label = stageTitle(board, phase)
+  const parentPhase = phase.parent ? board.phases.find((p) => p.id === phase.parent) : undefined
   const index = board.phases.findIndex((p) => p.id === phaseId)
   const steps = phaseSteps(data, phaseId)
   const past = pastPhaseSteps(data, phaseId)
-  const others = board.phases.filter((p) => p.id !== phaseId && !p.subs.length)
+  const others = board.phases.filter((p) => p.id !== phaseId && !p.subs.length).map((p) => ({ id: p.id, name: stageTitle(board, p) }))
 
   const add = () => {
     const t = text.trim()
     if (!t) return
-    // "Read chapter 4 · 2h" keeps the time as the step's estimate.
-    const { text: name, minutes } = stripDuration(t.replace(/\s*·\s*(?=\d)/, ' '))
-    addBlock(goalLoc, esc(name || t), 'todo', goalId, { goalId, phaseId, ...(minutes ? { minutes } : {}) })
+    const { text: name, ...rest } = stepFrom(t)
+    addBlock(goalLoc, name, 'todo', goalId, { goalId, phaseId, ...rest })
     setText('')
   }
 
   // Finishing the phase is celebrated app-wide (PhaseCelebration), with its reward when it has one.
-  const tick = (s: (typeof steps)[number]) => updateBlock(s.loc, s.block.id, { done: !s.block.done }, s.parentId)
 
   return (
-    <div className="gb2-card gb2-panel" role="region" aria-label={`${phase.name} steps`}>
+    <div className="gb2-card gb2-panel" role="region" aria-label={`${label} steps`}>
+      {(parentPhase || phase.subs.length > 0) && <SubStages board={board} group={parentPhase ?? phase} openId={phaseId} />}
       <div className="gb2-panel-head">
         <div>
           <input
-            key={phase.name}
+            key={label}
             className="gb2-panel-name"
-            aria-label="Phase name"
-            defaultValue={phase.name}
+            aria-label="Stage name"
+            placeholder="Name this stage"
+            defaultValue={label}
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             onBlur={(e) => {
               const v = e.target.value.trim()
-              if (v && v !== phase.name) updateBlock(goalLoc, phaseId, { text: esc(v) }, goalId)
-              else if (!v) e.target.value = phase.name
+              if (v && v !== label && v !== phase.name) updateBlock(goalLoc, phaseId, { text: esc(v) }, goalId)
+              else if (!v) e.target.value = label
             }}
           />
           <div className="gb2-sub">
-            {phase.subs.length ? `${phase.subs.length} phases · ` : ''}
+            {phase.subs.length ? `${phase.subs.length} parts, ` : ''}
             {phase.total ? `${phase.done} of ${phase.total} done` : 'No steps yet'}
-            {phase.minutesLeft ? ` · about ${formatMinutes(phase.minutesLeft)} left` : ''}
+            {phase.minutesLeft ? `, about ${amount(phase.minutesLeft)} left` : ''}
+            <Deadline value={phase.end} behind={phase.behind} label={label} onChange={(v) => updateBlock(goalLoc, phaseId, { phaseEnd: v }, goalId)} />
           </div>
         </div>
-        <Menu label="Phase options" className="gb2-icon-btn" button="⋯">
-          {(close) => (
-            <>
-              <button role="menuitem" disabled={index === 0} onClick={() => (onMove(-1), close())}>
-                Move earlier
-              </button>
-              <button role="menuitem" disabled={index === board.phases.length - 1} onClick={() => (onMove(1), close())}>
-                Move later
-              </button>
-              {!phase.reward && (
-                <button role="menuitem" onClick={() => (addBlock(goalLoc, 'Reward for this phase', 'reward', goalId, { phaseId }), close())}>
-                  Add a reward for this phase
+        <Menu label="Stage options" className="gb2-icon-btn" button="⋯">
+          {(close) => {
+            const groups = phase.parent || phase.subs.length ? [] : board.phases.filter((p) => !p.parent && p.id !== phaseId)
+            return (
+              <>
+                <button role="menuitem" onClick={() => (addBlock(goalLoc, 'New phase', 'phase', goalId, phase.parent ? { phaseParent: phase.parent } : {}), close())}>
+                  Add a stage after this
                 </button>
-              )}
-              {!phase.parent && (
-                <button role="menuitem" onClick={() => (addBlock(goalLoc, 'New phase', 'phase', goalId, { phaseParent: phaseId }), close())}>
-                  Add a phase inside
+                {!phase.parent && (
+                  <button role="menuitem" onClick={() => (addBlock(goalLoc, 'New phase', 'phase', goalId, { phaseParent: phaseId }), close())}>
+                    Split into smaller parts
+                  </button>
+                )}
+                {!phase.reward && (
+                  <button role="menuitem" onClick={() => (addBlock(goalLoc, 'Reward for this phase', 'reward', goalId, { phaseId }), close())}>
+                    Add a reward for this stage
+                  </button>
+                )}
+                <div className="gb2-menu-sep" role="separator" />
+                <div className="gb2-menu-pair">
+                  <button role="menuitem" disabled={index === 0} onClick={() => (onMove(-1), close())}>
+                    ↑ Earlier
+                  </button>
+                  <button role="menuitem" disabled={index === board.phases.length - 1} onClick={() => (onMove(1), close())}>
+                    ↓ Later
+                  </button>
+                </div>
+                {phase.parent && (
+                  <button role="menuitem" onClick={() => (updateBlock(goalLoc, phaseId, { phaseParent: undefined }, goalId), close())}>
+                    Move out of {parentPhase ? stageTitle(board, parentPhase) : 'its group'}
+                  </button>
+                )}
+                {groups.length > 0 && (
+                  <div className="gb2-menu-scroll" role="group" aria-label="Put inside another stage">
+                    <span className="gb2-menu-label">Put inside</span>
+                    {groups.map((p) => (
+                      <button key={p.id} role="menuitem" onClick={() => (updateBlock(goalLoc, phaseId, { phaseParent: p.id }, goalId), close())}>
+                        {stageTitle(board, p)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <button role="menuitem" className="danger gb2-menu-last" onClick={() => (onRemove(), close())}>
+                  Delete stage
                 </button>
-              )}
-              {phase.parent ? (
-                <button role="menuitem" onClick={() => (updateBlock(goalLoc, phaseId, { phaseParent: undefined }, goalId), close())}>
-                  Move out of {board.phases.find((p) => p.id === phase.parent)?.name}
-                </button>
-              ) : (
-                !phase.subs.length &&
-                board.phases
-                  .filter((p) => !p.parent && p.id !== phaseId)
-                  .map((p) => (
-                    <button key={p.id} role="menuitem" onClick={() => (updateBlock(goalLoc, phaseId, { phaseParent: p.id }, goalId), close())}>
-                      Put inside {p.name}
-                    </button>
-                  ))
-              )}
-              <button role="menuitem" className="danger" onClick={() => (onRemove(), close())}>
-                Delete phase
-              </button>
-            </>
-          )}
+              </>
+            )
+          }}
         </Menu>
       </div>
 
@@ -463,40 +672,7 @@ function PhasePanel({ board, phaseId, goalId, goalLoc, onMove, onRemove }: { boa
         </div>
       )}
 
-      {steps.length > 0 ? (
-        <ul className="gb2-steps">
-          {steps.map((s) => (
-            <li key={s.block.id} className={s.block.done ? 'done' : ''}>
-              <button className={'gb2-check' + (s.block.done ? ' on' : '')} aria-label={s.block.done ? 'Mark not done' : 'Mark done'} onClick={() => tick(s)}>
-                {s.block.done && (
-                  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                    <path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                )}
-              </button>
-              <span className="gb2-step-text">{plainText(s.block.text)}</span>
-              {!s.block.done && <PlanPill step={s} goalId={goalId} goalLoc={goalLoc} />}
-              {s.block.minutes ? <span className="gb2-est">{formatMinutes(s.block.minutes)}</span> : null}
-              <Menu label={`Options for ${plainText(s.block.text)}`} className="gb2-icon-btn small" button="⋯">
-                {(close) => (
-                  <>
-                    {others.map((p) => (
-                      <button key={p.id} role="menuitem" onClick={() => (updateBlock(s.loc, s.block.id, { phaseId: p.id }, s.parentId), close())}>
-                        Move to {p.name}
-                      </button>
-                    ))}
-                    <button role="menuitem" className="danger" onClick={() => (deleteBlock(s.loc, s.block.id, s.parentId), close())}>
-                      Delete step
-                    </button>
-                  </>
-                )}
-              </Menu>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="gb2-quiet">No steps in this phase yet.</p>
-      )}
+      {steps.length > 0 ? <StepList steps={steps} goalId={goalId} goalLoc={goalLoc} moveTo={others} /> : <p className="gb2-quiet">No steps in this phase yet.</p>}
       {past.length > 0 && (
         <details className="gb-pp-past">
           <summary>{past.length} done in earlier weeks</summary>
@@ -523,94 +699,222 @@ function PhasePanel({ board, phaseId, goalId, goalLoc, onMove, onRemove }: { boa
   )
 }
 
-/** Up to six phases with no groups: a row of cards. */
-function PathCards({ board, shown, onPick }: { board: Board; shown: string; onPick: (id: string) => void }) {
+/** The parts of a group, as chips: where you are inside it, and a way to open any part. */
+function SubStages({ board, group, openId }: { board: Board; group: Phase; openId: string }) {
+  const parts = group.subs.map((id) => board.phases.find((p) => p.id === id)).filter((p): p is Phase => !!p)
   return (
-    <ol className="gb2-phases">
-      {board.phases.map((p, i) => (
-        <li key={p.id}>
-          <button className={'gb2-phase' + (p.id === shown ? ' open' : '') + (p.id === board.current ? ' now' : '') + (p.complete ? ' done' : '')} aria-pressed={p.id === shown} onClick={() => onPick(p.id)}>
-            <span className="gb2-phase-top">
-              <span>
-                {i + 1}
-                {p.id === board.current ? ' · Now' : p.complete ? ' · Done' : ''}
-              </span>
-              <span>{p.total ? `${p.done} / ${p.total}` : 'No steps'}</span>
-            </span>
-            <span className="gb2-phase-name">{p.name}</span>
-            <span className="gb2-bar" aria-hidden="true">
-              <span style={{ width: `${p.total ? (p.done / p.total) * 100 : 0}%` }} />
-            </span>
-            {p.reward && <span className="gb2-phase-reward">{p.complete ? 'Earned' : 'Unlocks'} {p.reward.title}</span>}
-          </button>
-        </li>
+    <nav className="gb3-parts" aria-label={`Parts of ${stageTitle(board, group)}`}>
+      <span className="gb3-parts-group">{stageTitle(board, group)}</span>
+      {parts.map((p) => (
+        <button key={p.id} className={(p.id === openId ? 'open ' : '') + (p.complete ? 'done ' : '') + (p.id === board.current ? 'now' : '')} aria-current={p.id === openId ? 'true' : undefined} onClick={() => window.dispatchEvent(new CustomEvent('gb3-open', { detail: p.id }))}>
+          {stageTitle(board, p)}
+          {p.total > 0 && <em>{p.complete ? 'done' : `${p.done}/${p.total}`}</em>}
+        </button>
       ))}
-    </ol>
+    </nav>
   )
 }
 
-/** Where a large goal stands: one line and one bar, instead of a segment per stage. */
-function StageLine({ board }: { board: Board }) {
-  const tops = board.phases.filter((p) => !p.parent)
-  const here = board.phases.find((p) => p.id === board.current)
-  const at = tops.findIndex((p) => p.id === (here?.parent ?? here?.id))
-  const group = here?.parent ? tops[at] : undefined
-  const hereDone = here?.total ? here.done / here.total : 0
+/** A stage's deadline: a date once set; until then, words that open the date picker. */
+function Deadline({ value, behind, label, onChange }: { value?: string; behind: boolean; label: string; onChange: (v?: string) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  const open = () => {
+    const el = ref.current
+    if (!el) return
+    try {
+      el.showPicker()
+    } catch {
+      el.focus()
+    }
+  }
   return (
-    <div className="gb2-stage">
-      <p className="gb2-tl-caption">
-        {here ? (
-          <span>
-            <b>
-              Stage {at + 1} of {tops.length}
-            </b>
-            {' · '}
-            {group ? `${group.name} › ${here.name}` : here.name}
-          </span>
-        ) : (
-          <b>All {tops.length} stages done</b>
-        )}
-        <span className="gb2-tl-left">{Math.round(board.progress * 100)}% of the way</span>
-      </p>
-      {here && (
-        <span className="gb2-bar thin" aria-hidden="true">
-          <span style={{ width: `${hereDone * 100}%` }} />
-        </span>
+    <span className={'gb3-due' + (behind ? ' behind' : '') + (value ? '' : ' empty')}>
+      {value ? (behind ? 'Was due' : 'Due') : <button type="button" className="gb3-due-add" onClick={open}>Add a deadline</button>}
+      <input ref={ref} type="date" aria-label={`${label} deadline`} tabIndex={value ? 0 : -1} value={value ?? ''} onChange={(e) => onChange(e.target.value || undefined)} />
+    </span>
+  )
+}
+
+const UNNAMED = 'New phase'
+
+/** A stage's name for display: its own, or "Stage N" (a sub-stage "Stage N.M") while it has the default. */
+function stageTitle(board: Board, p: Phase): string {
+  if (p.name !== UNNAMED) return p.name
+  const tops = board.phases.filter((x) => !x.parent)
+  const i = tops.findIndex((x) => x.id === (p.parent ?? p.id))
+  if (i < 0) return `Stage ${board.phases.indexOf(p) + 1}`
+  if (!p.parent) return `Stage ${i + 1}`
+  const j = tops[i].subs.indexOf(p.id)
+  return j >= 0 ? `Stage ${i + 1}.${j + 1}` : `Stage ${i + 1}`
+}
+
+/**
+ * The way there as one line that ends at the reward: done stages filled, the current one lit,
+ * the rest faint. Long runs fold into "n more"; any dot opens its stage below.
+ */
+function Journey({ board, steps, shown, onPick, onAddPhase, onRoadmap, destination }: { board: Board; steps: StepRef[]; shown?: string; onPick: (id: string) => void; onAddPhase: () => void; onRoadmap: () => void; destination: ReactNode }) {
+  const [all, setAll] = useState(false)
+  const staged = board.phases.filter((p) => !p.parent)
+  // A goal without stages draws its steps as the stops, done ones first.
+  const byStep = staged.length === 0
+  const tops = byStep
+    ? [...steps].sort((a, b) => Number(!a.block.done) - Number(!b.block.done)).map((s) => ({ id: s.block.id, name: plainText(s.block.text), complete: !!s.block.done, done: 0, total: 0, minutesLeft: 0, subs: [], behind: false, parent: undefined, reward: undefined }))
+    : staged
+  const here = byStep ? tops.find((p) => !p.complete) : board.phases.find((p) => p.id === board.current)
+  const at = Math.max(0, tops.findIndex((p) => p.id === (here?.parent ?? here?.id)))
+  const shownTop = board.phases.find((p) => p.id === shown)?.parent ?? shown
+  const keep = (i: number) => all || tops.length <= 9 || i === 0 || i === tops.length - 1 || (i >= at - 1 && i <= at + 3) || tops[i].id === shownTop
+  const items: ({ gap: number } | { i: number })[] = []
+  tops.forEach((_, i) => {
+    if (keep(i)) items.push({ i })
+    else {
+      const last = items[items.length - 1]
+      if (last && 'gap' in last) last.gap++
+      else items.push({ gap: 1 })
+    }
+  })
+  // Lit up to where you are, by position on screen: done stages further on don't push it past now.
+  const hereItem = items.findIndex((it) => 'i' in it && it.i === at)
+  const hereFrac = here?.total ? here.done / here.total : 0
+  const allDone = tops.length > 0 && tops.every((p) => p.complete)
+  const reached = allDone ? 1 : items.length > 1 && hereItem >= 0 ? (hereItem + hereFrac) / (items.length - 1) : 0
+
+  return (
+    <section className="gb3-journey" aria-label="The way there" style={{ '--reached': Math.min(1, reached), '--slots': Math.max(1, items.length - 1) } as CSSProperties}>
+      {tops.length > 0 && (
+        <ol className="gb3-line">
+          {items.map((it, k) =>
+            'gap' in it ? (
+              <li key={'g' + k} className="gb3-gap">
+                <button onClick={() => setAll(true)}>{it.gap} more</button>
+              </li>
+            ) : (
+              (() => {
+                const p = tops[it.i]
+                const name = stageTitle(board, p)
+                const isHere = p.id === (here?.parent ?? here?.id)
+                const label = isHere || p.id === shownTop || it.i === at + 1 || it.i === tops.length - 1
+                const subs = 'subs' in p ? p.subs.length : 0
+                return (
+                  <li key={p.id} className={'gb3-stop' + (p.complete ? ' done' : '') + (isHere ? ' here' : '') + (p.id === shownTop ? ' open' : '') + (p.reward ? ' prize' : '')}>
+                    <button aria-label={`${byStep ? 'Step' : 'Stage'} ${it.i + 1}: ${name}${p.complete ? ', done' : isHere ? ', next' : ''}`} aria-current={isHere ? 'step' : undefined} onClick={() => !byStep && onPick(p.id)} title={name}>
+                      <span className="gb3-dot" />
+                      {label && <span className="gb3-stop-name">{name}</span>}
+                      {subs > 0 && <span className="gb3-stop-subs" aria-hidden="true">{subs}</span>}
+                    </button>
+                  </li>
+                )
+              })()
+            ),
+          )}
+        </ol>
       )}
-    </div>
-  )
-}
-
-/** Under the open stage of a large goal: one line naming the stage after it. */
-function UpNext({ board, after, onPick }: { board: Board; after: string; onPick: (id: string) => void }) {
-  const leaves = board.phases.filter((p) => !p.subs.length)
-  const shown = board.phases.find((p) => p.id === after)
-  // After a group, the next stage is its first unfinished one; after a stage, the one that follows it.
-  const i = shown?.subs.length ? leaves.findIndex((p) => p.parent === after) - 1 : leaves.findIndex((p) => p.id === after)
-  const next = leaves.slice(i + 1).find((p) => !p.complete)
-  if (!next) return null
-  return (
-    <button className="gb2-next-line" onClick={() => onPick(next.id)}>
-      <span className="gb2-kicker">Then</span>
-      <span className="gb2-next-name">{next.name}</span>
-      <span className="gb2-next-meta">{[next.start && `starts ${fmtDate(next.start)}`, next.reward && `unlocks ${next.reward.title}`].filter(Boolean).join(' · ')}</span>
-    </button>
-  )
-}
-
-/** Every stage of a large goal, tucked in the plan drawer. */
-function StageList({ board, shown, onPick }: { board: Board; shown?: string; onPick: (id: string) => void }) {
-  return (
-    <ol className="gb2-stage-list" aria-label="All stages">
-      {board.phases.map((p) => (
-        <li key={p.id} className={p.parent ? 'sub' : ''}>
-          <button className={(p.id === shown ? 'open ' : '') + (p.complete ? 'done' : '')} onClick={() => onPick(p.id)}>
-            <span>{p.name}</span>
-            <em>{p.complete ? 'Done' : p.id === board.current ? 'Now' : p.total ? `${p.done}/${p.total}` : ''}</em>
+      {destination}
+      <div className="gb3-line-foot">
+        <span>
+          {byStep ? (tops.length ? `${tops.filter((p) => p.complete).length} of ${tops.length} steps done` : '') : allDone ? `All ${tops.length} stages done` : `On stage ${at + 1} of ${tops.length}`}
+          {board.target && `${tops.length ? ', due' : 'Due'} ${fmtDate(board.target)}`}
+        </span>
+        {all && tops.length > 9 && (
+          <button className="link-btn quiet" onClick={() => setAll(false)}>
+            Fold the line
           </button>
-        </li>
-      ))}
-    </ol>
+        )}
+        {!byStep && (
+          <button className="link-btn quiet" onClick={onAddPhase}>
+            Add a stage
+          </button>
+        )}
+        {!byStep && (
+          <button className="link-btn quiet" onClick={onRoadmap}>
+            Roadmap
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+/** Steps with a tick, a day to plan them on, an estimate and a menu to move or delete them. */
+function StepList({ steps, goalId, goalLoc, moveTo }: { steps: StepRef[]; goalId: string; goalLoc: Loc; moveTo: { id: string; name: string }[] }) {
+  const { updateBlock, deleteBlock } = useStore.getState()
+  return (
+    <ul className="gb2-steps">
+    {steps.map((s) => (
+      <li key={s.block.id} className={s.block.done ? 'done' : ''}>
+        <button className={'gb2-check' + (s.block.done ? ' on' : '')} aria-label={s.block.done ? 'Mark not done' : 'Mark done'} onClick={() => updateBlock(s.loc, s.block.id, { done: !s.block.done }, s.parentId)}>
+          {s.block.done && (
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M2.5 6.2l2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          )}
+        </button>
+        <span className="gb2-step-text">{plainText(s.block.text)}</span>
+        {s.block.due && <span className={'gb3-step-due' + (!s.block.done && s.block.due < toISODate(new Date()) ? ' late' : '')}>{fmtShort(s.block.due)}</span>}
+        {!s.block.done && <PlanPill step={s} goalId={goalId} goalLoc={goalLoc} />}
+        {s.block.minutes ? <span className="gb2-est">{formatMinutes(s.block.minutes)}</span> : null}
+        <Menu label={`Options for ${plainText(s.block.text)}`} className="gb2-icon-btn small" button="⋯">
+          {(close) => (
+            <>
+              {moveTo.length > 0 && (
+                <div className="gb2-menu-scroll" role="group" aria-label="Move to a stage">
+                  <span className="gb2-menu-label">Move to</span>
+                  {moveTo.map((p) => (
+                    <button key={p.id} role="menuitem" onClick={() => (updateBlock(s.loc, s.block.id, { phaseId: p.id }, s.parentId), close())}>
+                      {p.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <label className="gb2-menu-date">
+                <span>{s.block.due ? 'Date' : 'Set a date'}</span>
+                <input type="date" value={s.block.due ?? ''} aria-label={`Date for ${plainText(s.block.text)}`} onChange={(e) => updateBlock(s.loc, s.block.id, { due: e.target.value || undefined }, s.parentId)} />
+              </label>
+              <button role="menuitem" className="danger gb2-menu-last" onClick={() => (deleteBlock(s.loc, s.block.id, s.parentId), close())}>
+                Delete step
+              </button>
+            </>
+          )}
+        </Menu>
+      </li>
+    ))}
+        </ul>
+  )
+}
+
+/** Turn "Read chapter 4 · 2h" into a step with a 2h estimate. */
+function stepFrom(t: string) {
+  const { text: name, minutes } = stripDuration(t.replace(/\s*·\s*(?=\d)/, ' '))
+  return { text: esc(name || t), ...(minutes ? { minutes } : {}) }
+}
+
+/** A goal with no phases: its steps, straight. Stages are one quiet link away. */
+function LooseSteps({ board, goalId, goalLoc, onStages }: { board: Board; goalId: string; goalLoc: Loc; onStages: () => void }) {
+  const data = useStore((s) => s.data)
+  const { addBlock } = useStore.getState()
+  const [text, setText] = useState('')
+  const steps = looseSteps(data, goalId)
+  return (
+    <div className="gb2-card gb2-panel" role="region" aria-label="Steps">
+      {steps.length > 0 && <StepList steps={steps} goalId={goalId} goalLoc={goalLoc} moveTo={board.phases.filter((p) => !p.subs.length).map((p) => ({ id: p.id, name: stageTitle(board, p) }))} />}
+      <form
+        className="gb2-add"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const t = text.trim()
+          if (!t) return
+          const { text: name, ...rest } = stepFrom(t)
+          addBlock(goalLoc, name, 'todo', goalId, { goalId, ...rest })
+          setText('')
+        }}
+      >
+        <span aria-hidden="true">+</span>
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={steps.length ? 'Add a step' : 'What’s the first thing to do? e.g. “Ask her best friend for ring size · 15m”'} aria-label="Add a step" />
+      </form>
+      <button className="link-btn quiet gb3-stages-link" onClick={onStages}>
+        Too big for one list? Break it into stages
+      </button>
+    </div>
   )
 }
 
@@ -657,92 +961,110 @@ function PlanPill({ step, goalId, goalLoc }: { step: ReturnType<typeof phaseStep
 /** A reward still carrying the default name reads as unnamed. */
 const named = (title: string) => (title === 'New reward' ? '' : title)
 
-/**
- * Why the goal matters, in one block: the reason in large type, the reward for getting there and the
- * vision pictures and lines. Empty parts are a prompt or a quiet link, never blank cards.
- */
-function Why({ board, goalId, goalLoc, why, onWhy }: { board: Board; goalId: string; goalLoc: Loc; why?: string; onWhy: (v?: string) => void }) {
+/** The end of the line: the reward, with its picture. Marking the goal reached happens here. */
+function Destination({ board, goalId, goalLoc, achieved, canReach, onReach, onReopen }: { board: Board; goalId: string; goalLoc: Loc; achieved?: string; canReach: boolean; onReach: () => void; onReopen: () => void }) {
+  const { updateBlock, addBlock, deleteBlock } = useStore.getState()
+  const set = (id: string, patch: Partial<Block>) => updateBlock(goalLoc, id, patch, goalId)
+  const [r, ...more] = board.rewards
+  const ready = board.progress >= 1
+  return (
+    <div className={'gb3-dest' + (ready || achieved ? ' ready' : '')}>
+      <button className={'gb3-gem' + (r?.src ? '' : ' empty')} style={r?.src ? { backgroundImage: cssUrl(r.src) } : undefined} aria-label={r ? (r.src ? 'Change the reward picture' : 'Add a reward picture') : 'Add a reward'} onClick={() => (r ? pickPhoto((src) => set(r.id, { src })) : addBlock(goalLoc, 'New reward', 'reward', goalId))}>
+        <span />
+      </button>
+      {r && (
+        <button className="gb-x gb3-dest-x" aria-label="Remove reward" onClick={() => deleteBlock(goalLoc, r.id, goalId)}>
+          ×
+        </button>
+      )}
+      <div className="gb3-dest-body">
+        {r ? (
+          <>
+            <textarea key={r.title} rows={1} aria-label="Reward" className="gb3-dest-title" placeholder="Name your reward" defaultValue={named(r.title)} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())} onBlur={(e) => e.target.value.trim() && set(r.id, { text: esc(e.target.value.trim()) })} />
+            {more.map((m) => (
+              <span key={m.id} className="gb3-dest-more">
+                <input key={m.title} aria-label="Another reward" placeholder="Name it" defaultValue={named(m.title)} onBlur={(e) => (e.target.value.trim() ? set(m.id, { text: esc(e.target.value.trim()) }) : deleteBlock(goalLoc, m.id, goalId))} />
+              </span>
+            ))}
+          </>
+        ) : (
+          <button className="gb3-dest-title as-btn" onClick={() => addBlock(goalLoc, 'New reward', 'reward', goalId)}>
+            What’s waiting at the end?
+          </button>
+        )}
+        {achieved ? (
+          <button className="link-btn quiet" onClick={onReopen}>
+            Reached {fmtDate(achieved)}. Reopen
+          </button>
+        ) : ready ? (
+          <button className="primary-btn small" onClick={onReach}>
+            Mark reached
+          </button>
+        ) : (
+          canReach && (
+            <button className="link-btn quiet" onClick={onReach}>
+              Reached it early?
+            </button>
+          )
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Pictures and lines that pull you forward: a quiet strip, not a section of its own. */
+function VisionStrip({ board, goalId, goalLoc, why }: { board: Board; goalId: string; goalLoc: Loc; why: string }) {
   const { updateBlock, addBlock, deleteBlock } = useStore.getState()
   const [quote, setQuote] = useState('')
-  const set = (id: string, patch: Partial<Block>) => updateBlock(goalLoc, id, patch, goalId)
-  const addQuote = () => {
-    const q = quote.trim()
-    if (!q) return
-    addBlock(goalLoc, esc(q), 'text', goalId, { vision: true })
-    setQuote('')
+  const [ownLine, setOwnLine] = useState(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const empty = board.vision.length === 0
+  // An empty board offers the goal's why as its first line.
+  const suggest = empty && !!why.trim() && !ownLine
+  if (suggest) {
+    return (
+      <div className="gb3-vision-sugg">
+        <span className="gb3-vision-src">From your why</span>
+        <p>“{why.trim()}”</p>
+        <div className="gb3-vision-btns">
+          <button className="link-btn" onClick={() => addBlock(goalLoc, esc(why.trim()), 'text', goalId, { vision: true })}>
+            Keep it
+          </button>
+          <button className="link-btn quiet" onClick={() => (setOwnLine(true), requestAnimationFrame(() => inputRef.current?.focus()))}>
+            Write my own
+          </button>
+        </div>
+      </div>
+    )
   }
   return (
-    <section className={'gb2-why' + (why ? '' : ' ask')} aria-label="Why this matters">
-      <label className="gb2-eyebrow" htmlFor="gb-why">
-        {why ? 'Why you’re doing this' : 'Start here'}
-      </label>
-      <textarea
-        key={why ?? ''}
-        id="gb-why"
-        aria-label="Why this matters to you"
-        rows={1}
-        className="gb-why"
-        placeholder="Why are you doing this? Write the reason you’ll want to read on a hard day."
-        defaultValue={why ?? ''}
-        onBlur={(e) => onWhy(e.target.value.trim() || undefined)}
-      />
-
-      {board.rewards.length > 0 && (
-        <ul className="gb2-why-rewards">
-          {board.rewards.map((r) => (
-            <li key={r.id} className="gb2-why-reward">
-              <button className={'gb2-why-thumb' + (r.src ? '' : ' empty')} style={r.src ? { backgroundImage: cssUrl(r.src) } : undefined} aria-label={r.src ? 'Change picture' : 'Add a picture'} onClick={() => pickPhoto((src) => set(r.id, { src }))}>
-                {!r.src && '+'}
-              </button>
-              <div className="gb2-why-reward-body">
-                <span className="gb2-eyebrow">Your reward</span>
-                <input key={r.title} aria-label="Reward" className="gb2-reward-title" placeholder="Your treat for getting there" defaultValue={named(r.title)} onBlur={(e) => e.target.value.trim() && set(r.id, { text: esc(e.target.value.trim()) })} />
-                <input key={r.detail} aria-label="Why the reward matters" className="gb2-reward-detail" placeholder="Why it matters (optional)" defaultValue={r.detail ?? ''} onBlur={(e) => set(r.id, { detail: e.target.value.trim() || undefined })} />
-              </div>
-              <button className="gb-x" aria-label="Remove reward" onClick={() => deleteBlock(goalLoc, r.id, goalId)}>
-                ×
-              </button>
-            </li>
-          ))}
-        </ul>
+    <div className={'gb3-vision' + (empty ? ' empty' : '')}>
+      {empty && <p className="gb3-vision-lead">A line to remember when it gets hard.</p>}
+      {board.vision.map((v) =>
+        v.src ? (
+          <figure key={v.id} className="gb3-vision-pic" style={{ backgroundImage: cssUrl(v.src) }}>
+            <button className="gb-x" aria-label="Remove picture" onClick={() => deleteBlock(goalLoc, v.id, goalId)}>
+              ×
+            </button>
+          </figure>
+        ) : (
+          <blockquote key={v.id} className="gb3-vision-quote">
+            <textarea key={v.quote} aria-label="Quote" defaultValue={v.quote} rows={2} onBlur={(e) => (e.target.value.trim() ? updateBlock(goalLoc, v.id, { text: esc(e.target.value.trim()) }, goalId) : deleteBlock(goalLoc, v.id, goalId))} />
+          </blockquote>
+        ),
       )}
-
-      {board.vision.length > 0 && (
-        <div className="gb2-vision">
-          {board.vision.map((v) =>
-            v.src ? (
-              <figure key={v.id} className="gb2-vision-pic" style={{ backgroundImage: cssUrl(v.src) }}>
-                <button className="gb-x" aria-label="Remove picture" onClick={() => deleteBlock(goalLoc, v.id, goalId)}>
-                  ×
-                </button>
-              </figure>
-            ) : (
-              <blockquote key={v.id} className="gb2-vision-quote">
-                <textarea key={v.quote} aria-label="Quote" defaultValue={v.quote} rows={3} onBlur={(e) => (e.target.value.trim() ? updateBlock(goalLoc, v.id, { text: esc(e.target.value.trim()) }, goalId) : deleteBlock(goalLoc, v.id, goalId))} />
-              </blockquote>
-            ),
-          )}
-        </div>
-      )}
-
-      <div className="gb2-why-add">
-        <form
-          className="gb2-why-quote"
-          onSubmit={(e) => {
-            e.preventDefault()
-            addQuote()
-          }}
-        >
-          <input value={quote} onChange={(e) => setQuote(e.target.value)} placeholder="+ A line that pulls you forward" aria-label="Add a quote to the vision board" />
-        </form>
-        <button className="link-btn" onClick={() => pickPhoto((src) => addBlock(goalLoc, '', 'image', goalId, { src, vision: true }))}>
-          + Picture
-        </button>
-        <button className="link-btn" onClick={() => addBlock(goalLoc, 'New reward', 'reward', goalId)}>
-          + {board.rewards.length ? 'Another reward' : 'A reward'}
-        </button>
-      </div>
-    </section>
+      <form
+        className="gb3-vision-add"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const q = quote.trim()
+          if (q) addBlock(goalLoc, esc(q), 'text', goalId, { vision: true })
+          setQuote('')
+        }}
+      >
+        <input ref={inputRef} value={quote} onChange={(e) => setQuote(e.target.value)} placeholder="Add a line that pulls you forward" aria-label="Add a line to the vision board" />
+      </form>
+    </div>
   )
 }
 
@@ -754,17 +1076,22 @@ function ThisWeek({ goalId }: { goalId: string }) {
   const habits = goalHabits(data, goalId)
   const budget = goalById(data, goalId)?.block.budget
   const planned = links.reduce((n, l) => n + (l.block.minutes ?? 0), 0)
-  if (!links.length && !habits.length) return <p className="gb2-quiet gb2-week-empty">Nothing on this week yet. Use “Plan a day” on a step.</p>
+  if (!links.length && !habits.length) return null
   return (
-    <section className="gb2-card" aria-label="This week">
-      <div className="gb2-card-head">
-        <h2 className="gb2-eyebrow">This week</h2>
+    <section className="gb3-side-block" aria-labelledby="gb3-week">
+      <div className="gb3-side-head">
+        <h2 id="gb3-week" className="gb3-side-h">This week</h2>
         {budget ? (
-          <span className="gb2-sub">
+          <span className="gb3-side-meta">
             {formatMinutes(planned) || '0m'} of {formatMinutes(budget)}
           </span>
         ) : null}
       </div>
+      {budget ? (
+        <span className="gb3-meter" aria-hidden="true">
+          <span style={{ width: `${Math.min(100, (planned / budget) * 100)}%` }} />
+        </span>
+      ) : null}
       {links.length ? (
         <ul className="gb2-week">
           {links.map((l) => (
