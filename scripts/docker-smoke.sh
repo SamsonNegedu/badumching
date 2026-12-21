@@ -5,12 +5,16 @@ set -euo pipefail
 IMAGE=${1:-badumching:smoke}
 NAME=badumching-smoke-$$
 PORT=${PORT:-18080}
-cleanup() { docker rm -f "$NAME" >/dev/null 2>&1 || true; }
+cleanup() {
+  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker volume rm "$NAME-data" "$NAME-config" >/dev/null 2>&1 || true
+}
 trap cleanup EXIT
 fail() { echo "FAIL: $1"; docker logs "$NAME" 2>&1 | tail -20; exit 1; }
 url="http://127.0.0.1:$PORT"
 
-docker run -d --name "$NAME" -p "$PORT:8080" --read-only --tmpfs /tmp --tmpfs /data --tmpfs /config \
+docker run -d --name "$NAME" -p "$PORT:8080" --read-only --tmpfs /tmp \
+  -v "$NAME-data:/data" -v "$NAME-config:/config" \
   --cap-drop ALL --security-opt no-new-privileges:true "$IMAGE" >/dev/null
 for _ in $(seq 1 30); do curl -fs "$url/" >/dev/null && break; sleep 1; done
 curl -fs "$url/" | grep -q '<div id="root"' || fail "app not served"; echo "ok: boots read-only, non-root, no caps"

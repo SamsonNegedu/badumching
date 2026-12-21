@@ -1,3 +1,8 @@
+# The config lives in this file; Caddy need not save a copy of it.
+{
+	persist_config off
+}
+
 # SITE_ADDRESS is your domain (Caddy gets HTTPS for it automatically), or a port such as :8080 behind a tunnel or proxy.
 {$SITE_ADDRESS::8080} {
 	root * /srv
