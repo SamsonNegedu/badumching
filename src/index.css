@@ -7171,7 +7171,7 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
 .gb2-tl-seg.done span { background: var(--goal); }
 .gb2-tl-seg.here { outline: 2px solid var(--goal); outline-offset: 2px; }
 .gb2-rail-layout { display: grid; grid-template-columns: minmax(200px, 240px) 1fr; gap: 16px; align-items: start; }
-.gb2-rail { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 8px; }
+.gb2-rail { position: sticky; top: 16px; max-height: min(520px, calc(100vh - 32px)); overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 8px; }
 .gb2-rail ol { list-style: none; margin: 0; padding: 0; }
 .gb2-rail-group { padding: 2px 0 6px; }
 .gb2-rail-group + li, li + .gb2-rail-group { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 6px; }
@@ -7199,3 +7199,6 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
   .gb2-rail-layout { grid-template-columns: 1fr; }
   .gb2-rail { position: static; max-height: 320px; }
 }
+.gb2-rail-more { all: unset; box-sizing: border-box; cursor: pointer; width: 100%; padding: 7px 10px 7px 28px; border-radius: 8px; font-size: 13px; color: var(--muted); }
+.gb2-rail-more:hover { background: var(--hover); color: var(--text); }
+.gb2-rail-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

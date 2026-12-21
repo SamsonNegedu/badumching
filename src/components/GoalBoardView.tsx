@@ -572,6 +572,8 @@ function Timeline({ board }: { board: Board }) {
   )
 }
 
+const WINDOW = 6
+
 /** Many phases, or groups of them: a folding list beside the open phase. Finished and later groups fold; the current one opens. */
 function PathRail({ board, shown, onPick }: { board: Board; shown: string; onPick: (id: string) => void }) {
   const tops = board.phases.filter((p) => !p.parent)
@@ -579,6 +581,12 @@ function PathRail({ board, shown, onPick }: { board: Board; shown: string; onPic
   const [unfolded, setUnfolded] = useState<Set<string>>(() => new Set(currentGroup ? [currentGroup] : []))
   const shownGroup = board.phases.find((p) => p.id === shown)?.parent
   const isOpen = (id: string) => unfolded.has(id) || id === shownGroup
+  // Long runs show a window around now (or the open phase); the rest fold into "earlier" and "later" rows.
+  const [all, setAll] = useState(false)
+  const shownTop = shownGroup ?? shown
+  const at = Math.max(0, tops.findIndex((t) => t.id === shownTop))
+  const from = all || tops.length <= WINDOW + 2 ? 0 : Math.max(0, Math.min(at - 1, tops.length - WINDOW))
+  const to = all || tops.length <= WINDOW + 2 ? tops.length : from + WINDOW
   const toggle = (id: string) => setUnfolded((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])))
   const row = (p: Board['phases'][number], sub = false) => (
     <button
@@ -594,7 +602,14 @@ function PathRail({ board, shown, onPick }: { board: Board; shown: string; onPic
   return (
     <nav className="gb2-rail" aria-label="Phases">
       <ol>
-        {tops.map((t) =>
+        {from > 0 && (
+          <li>
+            <button className="gb2-rail-more" onClick={() => setAll(true)}>
+              {tops.slice(0, from).every((t) => t.complete) ? `${from} done` : `${from} earlier`}
+            </button>
+          </li>
+        )}
+        {tops.slice(from, to).map((t) =>
           t.subs.length ? (
             <li key={t.id} className="gb2-rail-group">
               <div className={'gb2-rail-head' + (t.id === shown ? ' open' : '') + (t.complete ? ' done' : '')}>
@@ -620,6 +635,20 @@ function PathRail({ board, shown, onPick }: { board: Board; shown: string; onPic
           ) : (
             <li key={t.id}>{row(t)}</li>
           ),
+        )}
+        {to < tops.length && (
+          <li>
+            <button className="gb2-rail-more" onClick={() => setAll(true)}>
+              {tops.length - to} later
+            </button>
+          </li>
+        )}
+        {all && tops.length > WINDOW + 2 && (
+          <li>
+            <button className="gb2-rail-more" onClick={() => setAll(false)}>
+              Show less
+            </button>
+          </li>
         )}
       </ol>
     </nav>
