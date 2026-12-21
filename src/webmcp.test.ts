@@ -435,3 +435,19 @@ describe('daily tools', () => {
     expect(await call('get_goal_board', { goal: 'Pass B1' })).toMatch(/Recent notes: 2026-12-22 "Ordered coffee in German"/)
   })
 })
+
+describe('assistant limits', () => {
+  // AC-94
+  it('will not delete a goal without confirmed', async () => {
+    useStore.getState().addList('Goals', 'doc', { goals: true, items: [{ id: 'g1', type: 'goal', text: 'Pass B1' } as Block] })
+    await expect(call('delete_item', { item: 'Pass B1', where: 'Goals' })).rejects.toThrow(/is a goal/)
+    await call('delete_item', { item: 'Pass B1', where: 'Goals', confirmed: true })
+    expect(data().lists.find((l) => l.name === 'Goals')!.items).toHaveLength(0)
+  })
+  it('will not delete a page of goals without confirmed', async () => {
+    useStore.getState().addList('Goals', 'doc', { goals: true, items: [{ id: 'g1', type: 'goal', text: 'Pass B1' } as Block] })
+    await expect(call('delete_page', { page: 'Goals' })).rejects.toThrow(/holds 1 goal/)
+    await call('delete_page', { page: 'Goals', confirmed: true })
+    expect(data().lists.some((l) => l.name === 'Goals')).toBe(false)
+  })
+})

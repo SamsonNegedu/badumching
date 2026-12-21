@@ -161,4 +161,6 @@
 | AC-11, AC-76, AC-92, AC-99 | #22 | src/goalReview.test.ts; review panel observed (per-goal done/missed, moods, week's notes) |
 | AC-57 (tick spring), AC-59 (quiet day), AC-62, AC-63, AC-64, AC-66 | #23 | observed at 1366×1024 (two panes), 820×1180 (two day columns), 390 dark; ⌥T/⌥W/⌥B |
 | AC-67 | gap: upstream removed the PWA on purpose (public/sw.js is a kill switch); needs a decision before re-adding |
+| AC-86..AC-88, AC-90, AC-91, AC-93, AC-94 | #24 | src/geminiLive.test.ts (rules name real tools, cover each flow); webmcp.test.ts "assistant limits"; outside agents get the rules via llms.txt and tool descriptions |
+| AC-89 | with #10 (nudge) |
 | AC-56 | #18 | DESIGN.md "The Reward Board Rule" |
