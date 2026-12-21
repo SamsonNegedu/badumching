@@ -258,3 +258,12 @@ describe('phaseSteps', () => {
     ])
   })
 })
+
+describe('pastPhaseSteps', () => {
+  it('lists done steps from archived weeks, newest first', async () => {
+    const { pastPhaseSteps } = await import('./board')
+    const w = (start: string, text: string) => ({ id: start, start, days: { mon: [{ id: text, type: 'todo', text, done: true, phaseId: 'p' }], tue: [], wed: [], thu: [], fri: [], weekend: [], notes: [] } })
+    const data = { archive: [w('2026-12-07', 'old'), w('2026-12-14', 'new')] } as never
+    expect(pastPhaseSteps(data, 'p').map((s) => s.text)).toEqual(['new', 'old'])
+  })
+})

@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import { useStore, newBlock, type Loc } from '../store'
-import { cssUrl, daysBetween, goalBoard, goalForecast, parentOf, phaseSteps, STARTERS } from '../board'
+import { cssUrl, daysBetween, goalBoard, goalForecast, parentOf, pastPhaseSteps, phaseSteps, STARTERS } from '../board'
 import { formatMinutes } from '../capacity'
 import { celebrateGoal } from '../celebration'
 import { goalHabits, goalNotes } from '../daily'
@@ -375,6 +375,8 @@ function PhasePanel({
   const { updateBlock, deleteBlock, addBlock, moveBlock } = useStore.getState()
   const [text, setText] = useState('')
   const steps = phaseSteps(data, phaseId)
+  const past = pastPhaseSteps(data, phaseId)
+  const others = (goalById(data, goalId)?.block.children ?? []).filter((c) => c.type === 'phase' && c.id !== phaseId)
 
   const add = () => {
     const t = text.trim()
@@ -430,6 +432,21 @@ function PhasePanel({
                   ))}
                 </select>
               )}
+              {others.length > 0 && (
+                <select
+                  className="gb-pp-plan"
+                  aria-label={`Move ${plainText(s.block.text)} to another phase`}
+                  value=""
+                  onChange={(e) => e.target.value && updateBlock(s.loc, s.block.id, { phaseId: e.target.value }, s.parentId)}
+                >
+                  <option value="">Phase…</option>
+                  {others.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {plainText(p.text)}
+                    </option>
+                  ))}
+                </select>
+              )}
               <button className="gb-x" aria-label={`Delete ${plainText(s.block.text)}`} onClick={() => deleteBlock(s.loc, s.block.id, s.parentId)}>
                 ×
               </button>
@@ -438,6 +455,18 @@ function PhasePanel({
         </ul>
       ) : (
         <p className="gb-quiet">No steps in this phase yet.</p>
+      )}
+      {past.length > 0 && (
+        <details className="gb-pp-past">
+          <summary>{past.length} done in earlier weeks</summary>
+          <ul>
+            {past.map((p) => (
+              <li key={p.week + p.id}>
+                {plainText(p.text)} <span className="gb-quiet">· week of {new Date(`${p.week}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       <form
         className="gb-pp-add"

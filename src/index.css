@@ -6985,3 +6985,6 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
 .carry-over { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; color: var(--muted); font-size: 14px; }
 .carry-over .primary-btn { flex-shrink: 0; }
 .checkin-streak { color: var(--accent); }
+.gb-pp-past { margin-top: 10px; font-size: 13px; color: var(--muted); }
+.gb-pp-past summary { cursor: pointer; }
+.gb-pp-past ul { margin: 6px 0 0; padding-left: 18px; }

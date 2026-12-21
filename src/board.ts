@@ -269,3 +269,16 @@ export function phaseSteps(data: AppData, phaseId: string): StepRef[] {
   for (const l of data.lists) walkIn(l.items, { kind: 'list', listId: l.id }, l.name)
   return out.sort((a, b) => Number(!!a.block.done) - Number(!!b.block.done))
 }
+
+/** A phase's steps finished in earlier weeks, newest week first: read-only history. */
+export function pastPhaseSteps(data: AppData, phaseId: string): { id: string; text: string; week: string }[] {
+  const out: { id: string; text: string; week: string }[] = []
+  const walkIn = (blocks: Block[] | undefined, week: string) => {
+    for (const b of blocks ?? []) {
+      if (b.type === 'todo' && b.done && b.phaseId === phaseId) out.push({ id: b.id, text: b.text, week })
+      walkIn(b.children, week)
+    }
+  }
+  for (const w of [...data.archive].sort((a, b) => (a.start < b.start ? 1 : -1))) for (const d of DAY_KEYS) walkIn(w.days[d], w.start)
+  return out
+}
