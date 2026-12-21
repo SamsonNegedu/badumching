@@ -17,6 +17,7 @@ import { Toast } from './components/Toast'
 import { HandoffSheet } from './components/Handoff'
 import { signInLinkError } from './supabase'
 import { GuideView } from './components/GuideView'
+import { SettingsView } from './components/SettingsView'
 import { TodayView } from './components/TodayView'
 import { GoalsView } from './components/GoalsView'
 import { GoalBoardView } from './components/GoalBoardView'
@@ -243,6 +244,7 @@ export default function App() {
         {view.name === 'goal' && <GoalBoardView key={view.goalId} goalId={view.goalId} />}
         {view.name === 'today' && <TodayView />}
         {view.name === 'goals' && <GoalsView />}
+        {view.name === 'settings' && <SettingsView tab={view.tab} />}
       </main>
       <FormatToolbar />
       <SelectionBar />

@@ -28,4 +28,11 @@ describe('page addresses', () => {
     expect(pathToView('/page/gone', data)).toBeUndefined()
     expect(pathToView('/nonsense', data)).toBeUndefined()
   })
+  it('gives Settings and each tab an address', () => {
+    expect(viewToPath({ name: 'settings' }, data)).toBe('/settings')
+    expect(viewToPath({ name: 'settings', tab: 'schedule' }, data)).toBe('/settings/schedule')
+    expect(pathToView('/settings', data)).toEqual({ name: 'settings' })
+    expect(pathToView('/settings/general', data)).toEqual({ name: 'settings', tab: 'general' })
+    expect(pathToView('/settings/nope', data)).toBeUndefined()
+  })
 })

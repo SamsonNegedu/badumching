@@ -1,17 +1,11 @@
 import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Folder, List, Look, PageKind, Theme } from '../types'
-import { GOAL_MARKERS, goalMarkerOf } from '../types'
-import { goalTimeOn, type PlanDay } from '../schedule'
 import { sidebarOrder, useStore, type Loc, type View } from '../store'
 import { formatWeekShort } from '../week'
 import { useTodoDrop } from './TodoSection'
-import { CalendarSettings } from './CalendarSettings'
-import { AccountSettings, SignInForm, buildLabel } from './AccountSettings'
-import { AssistantSettings } from './AssistantSettings'
 import { useSync, type SyncStatus } from '../sync'
 import { applyDefaultPageCover } from '../unsplash'
-import { DEFAULT_DAY_HOURS } from '../capacity'
 import { isEnter } from '../keys'
 
 export const ACCENTS = [
@@ -26,19 +20,19 @@ export const ACCENTS = [
 /** True for a custom accent stored as #rrggbb (what the color input produces). */
 export const isHexColor = (v: string): boolean => /^#[0-9a-f]{6}$/i.test(v)
 
-const THEMES: { id: Theme; label: string }[] = [
+export const THEMES: { id: Theme; label: string }[] = [
   { id: 'light', label: 'Light' },
   { id: 'system', label: 'Auto' },
   { id: 'dark', label: 'Dark' },
 ]
 
-const LOOKS: { id: Look; label: string }[] = [
+export const LOOKS: { id: Look; label: string }[] = [
   { id: 'clean', label: 'Clean' },
   { id: 'modern', label: 'Modern' },
 ]
 
 /** The dot beside "Logged in": green while the account syncs, red when the last sync failed. */
-const SYNC_DOT: Record<SyncStatus, string> = {
+export const SYNC_DOT: Record<SyncStatus, string> = {
   unconfigured: '',
   'signed-out': '',
   syncing: '',
@@ -609,34 +603,6 @@ function NewPage() {
   )
 }
 
-/** A time field that keeps what is typed and saves on leaving it, so a half-typed time never resets. */
-function TimeInput({ value, onCommit }: { value: string; onCommit: (v: string) => void }) {
-  const [draft, setDraft] = useState(value)
-  const [prev, setPrev] = useState(value)
-  if (value !== prev) {
-    setPrev(value)
-    setDraft(value)
-  }
-  return (
-    <input
-      className="cap-input time"
-      type="time"
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => draft !== value && onCommit(draft)}
-    />
-  )
-}
-
-const PLAN_DAYS: [PlanDay, string][] = [
-  ['mon', 'Monday'],
-  ['tue', 'Tuesday'],
-  ['wed', 'Wednesday'],
-  ['thu', 'Thursday'],
-  ['fri', 'Friday'],
-  ['weekend', 'Weekend'],
-]
-
 export function Sidebar() {
   const lists = useStore((s) => s.data.lists)
   const folders = useStore((s) => s.data.folders)
@@ -644,85 +610,25 @@ export function Sidebar() {
   const moveSidebarItem = useStore((s) => s.moveSidebarItem)
   const { slot: treeSlot, dropProps: treeDrop } = useRowDrop(undefined, ':scope > .nav-item, :scope > .side-folder')
   const archive = useStore((s) => s.data.archive)
-  const settings = useStore((s) => s.data.settings)
-  const setAccent = useStore((s) => s.setAccent)
-  const setTheme = useStore((s) => s.setTheme)
-  const setLook = useStore((s) => s.setLook)
-  const setGoalMarker = useStore((s) => s.setGoalMarker)
   const openView = useStore((s) => s.setView)
-  const currentView = useStore((s) => s.view)
-  const setDayHours = useStore((s) => s.setDayHours)
-  const setSchedule = useStore((s) => s.setSchedule)
-  const setDoneToTop = useStore((s) => s.setDoneToTop)
-  const setHideMeetingTimes = useStore((s) => s.setHideMeetingTimes)
+  const view = useStore((s) => s.view)
   const panelRequest = useStore((s) => s.panelRequest)
   const requestPanel = useStore((s) => s.requestPanel)
   const setPalette = useStore((s) => s.setPalette)
   const [archiveOpen, setArchiveOpen] = useState(false)
-  const [calOpen, setCalOpen] = useState(false)
-  const [geminiOpen, setGeminiOpen] = useState(false)
   // Small viewports collapse everything but the logo behind this toggle.
   const [menuOpen, setMenuOpen] = useState(false)
-  const calendar = useStore((s) => s.data.settings.calendar)
-  const customAccent = isHexColor(settings.accent)
   const sync = useSync()
-  const [syncOpen, setSyncOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [settingsClosing, setSettingsClosing] = useState(false)
-  // Signing in happens right here in the drawer: the form unfolds under the Sign in button.
-  const [signInOpen, setSignInOpen] = useState(false)
 
-  // The drawer rises from the gear; closing plays the exit animation, then unmounts.
-  const closeSettings = () => {
-    if (!settingsOpen || settingsClosing) return
-    setSettingsClosing(true)
-    setTimeout(() => {
-      setSettingsOpen(false)
-      setSettingsClosing(false)
-      setSignInOpen(false)
-    }, 240)
-  }
-  const toggleSettings = () => {
-    if (settingsOpen) closeSettings()
-    else {
-      setSettingsClosing(false)
-      setSettingsOpen(true)
-    }
-  }
-
-  // A tool asked for Settings or one of its panels: open it the way the gear would, then clear the request.
+  // A tool asked for Settings or one of its panels: show Settings on the right tab; a panel is opened there.
   useEffect(() => {
     if (!panelRequest) return
-    // The request is a one-off command from outside React, answered and then cleared: an effect is the place for it.
+    // The request is a one-off command from outside React, answered here: an effect is the place for it.
     // oxlint-disable-next-line react/set-state-in-effect
-    setMenuOpen(true)
-    setSettingsClosing(false)
-    setSettingsOpen(true)
-    if (panelRequest === 'calendar') setCalOpen(true)
-    // Signed out, "sync" means signing in, which the drawer does itself; signed in, it is the account panel.
-    if (panelRequest === 'sync') {
-      if (useSync.getState().status === 'signed-out') setSignInOpen(true)
-      else setSyncOpen(true)
-    }
-    if (panelRequest === 'voice') setGeminiOpen(true)
-    requestPanel(undefined)
-  }, [panelRequest, requestPanel])
-
-  useEffect(() => {
-    if (!settingsOpen) return
-    const onDown = (e: MouseEvent) => {
-      if (!(e.target as HTMLElement).closest('.settings-drawer, .settings-btn, .modal-overlay')) closeSettings()
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeSettings()
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  })
+    setMenuOpen(false)
+    openView({ name: 'settings', tab: panelRequest === 'settings' ? undefined : 'account' })
+    if (panelRequest === 'settings') requestPanel(undefined)
+  }, [panelRequest, requestPanel, openView])
 
   return (
     <aside className={'sidebar' + (menuOpen ? ' open' : '')}>
@@ -775,6 +681,10 @@ export function Sidebar() {
           <Icon name="target" />
           <span className="nav-text">Goals</span>
         </NavItem>
+        <NavItem view={{ name: 'guide' }}>
+          <Icon name="book" />
+          <span className="nav-text">Guide</span>
+        </NavItem>
 
         <div
           className="nav-label"
@@ -824,239 +734,23 @@ export function Sidebar() {
       </nav>
 
       <footer className="sidebar-foot">
-        <button
-          className={'nav-item quiet settings-btn' + (settingsOpen && !settingsClosing ? ' open' : '')}
-          aria-expanded={settingsOpen}
-          onClick={toggleSettings}
-        >
+        {/* Until they sign in, the planner exists in this browser alone: say so where it is always seen. */}
+        {sync.status === 'signed-out' && (
+          <button className="sync-nudge" onClick={() => openView({ name: 'settings' })}>
+            <span className="sync-dot local" aria-hidden="true" />
+            <span>
+              Only on this device
+              <span className="sync-nudge-cta">Sign in to sync</span>
+            </span>
+          </button>
+        )}
+        <NavItem view={{ name: 'settings', tab: view.name === 'settings' ? view.tab : undefined }}>
           <Icon name="gear" />
           <span className="nav-text">Settings</span>
-        </button>
+        </NavItem>
       </footer>
-      {settingsOpen && (
-        <div className={'settings-drawer' + (settingsClosing ? ' closing' : '')} role="dialog" aria-label="Settings">
-          {/* The account comes first: one big sign-in, or a quiet "logged in" that opens the account panel. */}
-          {sync.status !== 'unconfigured' && (
-            <div className="settings-group">
-              {sync.status === 'signed-out' ? (
-                signInOpen ? (
-                  <div className="settings-signin">
-                    <div className="panel-title">Sign in</div>
-                    <SignInForm compact onDone={() => setSignInOpen(false)} onCancel={() => setSignInOpen(false)} />
-                  </div>
-                ) : (
-                  <>
-                    <button className="primary-btn sign-in-btn" onClick={() => setSignInOpen(true)}>
-                      Sign in
-                    </button>
-                    <span className="account-note">Sync across your devices</span>
-                  </>
-                )
-              ) : (
-                <button
-                  className="ghost-btn account-btn"
-                  title={sync.email ? `Signed in as ${sync.email}` : 'Signed in'}
-                  onClick={() => setSyncOpen(true)}
-                >
-                  <span className={'cal-dot' + SYNC_DOT[sync.status]} />
-                  Logged in
-                </button>
-              )}
-            </div>
-          )}
-          <div className="settings-group">
-            <div className="panel-title">Help</div>
-            <button
-              className="nav-item quiet cal-link"
-              onClick={() => {
-                // Closing the guide goes back to whatever was open; a guide opened from the guide keeps the first origin.
-                openView({ name: 'guide', from: currentView.name === 'guide' ? currentView.from : currentView })
-                closeSettings()
-              }}
-            >
-              <Icon name="book" />
-              <span className="nav-text">How this works</span>
-            </button>
-          </div>
-          <div className="settings-group">
-            <div className="panel-title">Appearance</div>
-        <div className="swatches" role="group" aria-label="Accent color">
-          {ACCENTS.map((a) => (
-            <button
-              key={a.id}
-              className={'swatch' + (settings.accent === a.id ? ' active' : '')}
-              style={{ background: a.color }}
-              aria-label={a.id}
-              onClick={() => setAccent(a.id)}
-            />
-          ))}
-          {/* Any color: the native picker sits invisibly over a rainbow swatch, which takes the chosen color once set. */}
-          <span
-            className={'swatch custom' + (customAccent ? ' active' : '')}
-            style={customAccent ? { background: settings.accent } : undefined}
-            title="Custom color"
-          >
-            <input
-              type="color"
-              aria-label="Custom accent color"
-              value={customAccent ? settings.accent : (ACCENTS.find((a) => a.id === settings.accent)?.color ?? '#5b5bd6')}
-              onInput={(e) => setAccent(e.currentTarget.value)}
-            />
-          </span>
-        </div>
-        <div className="theme-seg" role="group" aria-label="Look">
-          {LOOKS.map((l) => (
-            <button
-              key={l.id}
-              className={'look-' + l.id + ((settings.look ?? 'clean') === l.id ? ' active' : '')}
-              onClick={() => setLook(l.id)}
-            >
-              {l.label}
-            </button>
-          ))}
-        </div>
-        <div className="theme-seg" role="group" aria-label="Theme">
-          {THEMES.map((t) => (
-            <button
-              key={t.id}
-              className={settings.theme === t.id ? 'active' : ''}
-              onClick={() => setTheme(t.id)}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-          </div>
-          <div className="settings-group">
-            <div className="panel-title">Goal labels</div>
-            <div className="theme-seg" role="group" aria-label="How items show their goal">
-              {GOAL_MARKERS.map((m) => (
-                <button
-                  key={m.id}
-                  className={goalMarkerOf(settings.goalMarker) === m.id ? 'active' : ''}
-                  onClick={() => setGoalMarker(m.id)}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="settings-group">
-            <div className="panel-title">Capacity</div>
-            <label className="cap-row">
-              <span>Hours of work in a weekday</span>
-              <input
-                className="cap-input"
-                type="number"
-                min={1}
-                max={16}
-                step={0.5}
-                value={settings.dayHours ?? DEFAULT_DAY_HOURS}
-                onChange={(e) => {
-                  const n = Number(e.target.value)
-                  if (n >= 1 && n <= 16) setDayHours(n === DEFAULT_DAY_HOURS ? undefined : n)
-                }}
-              />
-            </label>
-            <label className="cap-row">
-              <span>Hours for goals and life on the weekend</span>
-              <input
-                className="cap-input"
-                type="number"
-                min={0}
-                max={16}
-                step={0.5}
-                value={settings.weekendHours ?? settings.dayHours ?? DEFAULT_DAY_HOURS}
-                onChange={(e) => {
-                  if (e.target.value === '') return setSchedule({ weekendHours: undefined })
-                  const n = Number(e.target.value)
-                  if (n >= 0 && n <= 16) setSchedule({ weekendHours: n })
-                }}
-              />
-            </label>
-          </div>
-          <div className="settings-group">
-            <div className="panel-title">Goal time</div>
-            {PLAN_DAYS.map(([key, label]) => (
-              <label key={key} className="cap-row">
-                <span>{label}</span>
-                <TimeInput value={goalTimeOn(settings, key) ?? ''} onCommit={(v) => setSchedule({ goalTimes: { ...settings.goalTimes, [key]: v } })} />
-              </label>
-            ))}
-            <p className="settings-note">Clear a day's time for no goal time that day.</p>
-            <div className="theme-seg" role="group" aria-label="Reminders">
-              <button className={settings.reminders ? '' : 'active'} onClick={() => setSchedule({ reminders: false })}>
-                No reminders
-              </button>
-              <button
-                className={settings.reminders ? 'active' : ''}
-                onClick={async () => {
-                  if (typeof Notification === 'undefined') return
-                  const ok = Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted'
-                  setSchedule({ reminders: ok })
-                }}
-              >
-                Remind me
-              </button>
-            </div>
-            {settings.reminders && <p className="settings-note">Timed to-dos and meetings at their time, plus goal time and the check-in. Only while the app is open.</p>}
-          </div>
-          <div className="settings-group">
-            <div className="panel-title">Checked off</div>
-            <div className="theme-seg" role="group" aria-label="Where a to-do goes when it is checked off">
-              <button className={settings.doneToTop ? '' : 'active'} onClick={() => setDoneToTop(false)}>
-                Stays put
-              </button>
-              <button className={settings.doneToTop ? 'active' : ''} onClick={() => setDoneToTop(true)}>
-                Rises to the top
-              </button>
-            </div>
-          </div>
-          <div className="settings-group">
-            <div className="panel-title">Meeting times</div>
-            <div className="theme-seg" role="group" aria-label="Whether imported meetings show their time">
-              <button className={settings.hideMeetingTimes ? '' : 'active'} onClick={() => setHideMeetingTimes(false)}>
-                Shown
-              </button>
-              <button className={settings.hideMeetingTimes ? 'active' : ''} onClick={() => setHideMeetingTimes(true)}>
-                Hidden
-              </button>
-            </div>
-          </div>
-          <div className="settings-group">
-            <div className="panel-title">Connections</div>
-        <button className="nav-item quiet cal-link" onClick={() => setCalOpen(true)}>
-          <Icon name="sync" />
-          <span className="nav-text">Calendar sync</span>
-          <span className="cal-provider">
-            <span className={'cal-dot' + (calendar ? ' on' : '')} />
-            {calendar ? (calendar.provider === 'google' ? 'Google' : 'Outlook') : 'Off'}
-          </span>
-        </button>
-        <button className="nav-item quiet cal-link" onClick={() => setGeminiOpen(true)}>
-          <Icon name="sparkles" />
-          <span className="nav-text">Voice &amp; chat</span>
-          <span className="cal-provider">
-            <span className={'cal-dot' + (settings.geminiKey ? ' on' : '')} />
-            {settings.geminiKey ? 'Gemini' : 'Off'}
-          </span>
-        </button>
-          </div>
-          <div className="settings-group">
-            <button className="ghost-btn drawer-close" onClick={closeSettings}>
-              Close settings
-            </button>
-            <span className="settings-build" title="When the build running here was made">
-              Build {buildLabel()}
-            </span>
-          </div>
-        </div>
-      )}
       </div>
       </div>
-      {calOpen && <CalendarSettings onClose={() => setCalOpen(false)} />}
-      {syncOpen && <AccountSettings onClose={() => setSyncOpen(false)} />}
-      {geminiOpen && <AssistantSettings onClose={() => setGeminiOpen(false)} />}
     </aside>
   )
 }

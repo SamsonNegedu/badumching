@@ -6991,3 +6991,46 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
 .gb-pp-past { margin-top: 10px; font-size: 13px; color: var(--muted); }
 .gb-pp-past summary { cursor: pointer; }
 .gb-pp-past ul { margin: 6px 0 0; padding-left: 18px; }
+
+/* ————— Settings page ————— */
+.settings-view { max-width: 720px; margin: 0 auto; padding: 32px 24px 96px; }
+.settings-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 20px; }
+.settings-tabs button { padding: 10px 14px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--muted); font-size: 14.5px; }
+.settings-tabs button:hover { color: var(--text); }
+.settings-tabs button.active { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.settings-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px 6px 0 0; }
+.settings-panel { display: flex; flex-direction: column; gap: 16px; }
+.settings-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px 4px; box-shadow: var(--shadow); }
+.settings-card > h2 { margin: 0 0 2px; font-size: 11.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 12px 0; border-top: 1px solid var(--border); }
+.settings-card > h2 + .set-row { border-top: 0; }
+.set-row-text { min-width: 0; }
+.set-row-label { font-size: 14.5px; overflow-wrap: anywhere; }
+.set-row-hint { margin-top: 2px; font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.set-row-ctrl { flex: none; }
+.set-row-ctrl .theme-seg { min-width: 220px; }
+.set-row-ctrl .theme-seg button { padding: 6px 10px; font-size: 13px; }
+.set-row-ctrl .cap-input { width: 72px; padding: 6px 8px; font-size: 13.5px; }
+.set-row-ctrl .cap-input.time { width: 110px; text-align: center; }
+.set-foot { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 4px 0 14px; }
+.link-btn { color: var(--accent); font-size: 13.5px; padding: 0; }
+.link-btn:hover { text-decoration: underline; }
+.swatches.big { gap: 10px; align-items: center; }
+.swatches.big .swatch { width: 22px; height: 22px; }
+.switch { width: 40px; height: 24px; border-radius: 12px; padding: 3px; background: var(--border-strong); display: flex; transition: background 0.15s; }
+.switch span { width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: transform 0.15s; }
+.switch.on { background: var(--accent); }
+.switch.on span { transform: translateX(16px); }
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .switch, .switch span { transition: none; } }
+.signin-card { padding: 20px 20px 18px; border-color: var(--border-strong); display: flex; flex-direction: column; gap: 10px; }
+.signin-card .signin-title { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text); }
+.signin-card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.sync-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.sync-dot.local { background: var(--lapsed); }
+.settings-view .settings-build { margin: 4px 0 0; }
+
+/* The sidebar's standing reminder that, signed out, nothing leaves this browser. */
+.sync-nudge { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 11px; border: 1px solid var(--border-strong); border-radius: 10px; text-align: left; font-size: 13px; line-height: 1.35; color: var(--text); }
+.sync-nudge:hover { background: var(--hover); }
+.sync-nudge-cta { display: block; color: var(--accent); }

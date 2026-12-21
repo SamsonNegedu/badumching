@@ -59,6 +59,10 @@ export type View =
   | { name: 'guide'; from?: View }
   /** One goal's reward board. */
   | { name: 'goal'; goalId: string }
+  /** Settings, on one of its tabs (Account when absent). */
+  | { name: 'settings'; tab?: SettingsTab }
+
+export type SettingsTab = 'account' | 'general' | 'schedule'
 
 /** A request, from a tool, to open the Settings drawer or one of its connection panels; the sidebar clears it once opened. */
 export type PanelRequest = 'settings' | 'calendar' | 'sync' | 'voice'
