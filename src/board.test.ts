@@ -190,10 +190,10 @@ describe('weekSteps', () => {
 })
 
 describe('current phase and linked steps', () => {
-  it('skips an empty phase that sits before unfinished work', () => {
+  it('stays on an empty earlier phase when steps go to a later one', () => {
     const d = data()
     d.lists[0].items[0].children!.unshift({ id: 'p0', type: 'phase', text: 'Warm-up' })
-    expect(goalBoard(d, 'b1', '2026-12-21')!.current).toBe('p2')
+    expect(goalBoard(d, 'b1', '2026-12-21')!.current).toBe('p0')
   })
   it('proposes steps linked to the goal from another page', () => {
     const d = data()

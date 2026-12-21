@@ -92,7 +92,8 @@ export function goalBoard(data: AppData, goalId: string, today: string): Board |
       .filter((b) => b.type === 'reward')
       .map((b) => ({ id: b.id, title: plainText(b.text).trim(), detail: b.detail, src: b.src })),
     phases,
-    current: (phases.find((p) => p.total > 0 && !p.complete) ?? phases.find((p) => p.total === 0))?.id,
+    // The first phase not yet finished, in order: an empty one is not started, so work added further on never jumps past it.
+    current: phases.find((p) => !p.complete)?.id,
   }
 }
 
