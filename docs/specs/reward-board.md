@@ -157,7 +157,9 @@
 | AC-75 | #20 (budget part) | src/time.test.ts "keeps the week proposal within the weekly budget"; day capacity is enforced when placing (plan_goal), not in the proposal |
 | AC-31, AC-32 | #20 | src/time.test.ts "goal time and work hours"; settings observed |
 | AC-33, AC-36, AC-37 (chip), AC-42, AC-43, AC-44, AC-97 | #21 | src/daily.test.ts; webmcp.test.ts "daily tools"; Today screen, smallest-version tick and check-in observed |
-| AC-38, AC-98 (tool text only), AC-40, AC-41, AC-45, AC-46, AC-99 | gap: board UI, close_day, review mood pattern | follow-up |
+| AC-38, AC-98, AC-40, AC-41 | #25 | board habits + notes and Today reward line observed; webmcp.test.ts "close_day check-in" |
+| AC-46, AC-99 | #22 | review mood pattern and notes |
+| AC-45 | partial | rough-day offer in check_in tool and assistant; UI shows a static line |
 | AC-11, AC-76, AC-92, AC-99 | #22 | src/goalReview.test.ts; review panel observed (per-goal done/missed, moods, week's notes) |
 | AC-57 (tick spring), AC-59 (quiet day), AC-62, AC-63, AC-64, AC-66 | #23 | observed at 1366×1024 (two panes), 820×1180 (two day columns), 390 dark; ⌥T/⌥W/⌥B |
 | AC-67 | gap: upstream removed the PWA on purpose (public/sw.js is a kill switch); needs a decision before re-adding |

@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react'
 import { useStore, newBlock, type Loc } from '../store'
 import { cssUrl, daysBetween, goalBoard, goalForecast, parentOf, STARTERS } from '../board'
 import { formatMinutes } from '../capacity'
+import { goalHabits, goalNotes } from '../daily'
 import { goalById, goalHue, weekLinks } from '../goals'
 import { plainText } from '../text'
 import { toISODate } from '../week'
@@ -20,6 +21,8 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
   const today = toISODate(new Date())
   const board = goal ? goalBoard(data, goalId, today) : undefined
   const tint = useTint(board?.cover)
+  const habits = goal ? goalHabits(data, goalId) : []
+  const notes = goal ? goalNotes(data, goalId) : []
   const forecast = goal ? goalForecast(data, goalId, today) : undefined
 
   if (!goal || !board) {
@@ -205,7 +208,30 @@ export function GoalBoardView({ goalId }: { goalId: string }) {
         ) : (
           <p className="gb-quiet">Nothing on the week for this goal yet. Link an item to it, or ask the assistant to propose this week's steps.</p>
         )}
+        {habits.length > 0 && (
+          <ul className="gb-habits">
+            {habits.map((h) => (
+              <li key={h.id}>
+                <span>{h.name}</span>
+                <span className="gb-habit-count">
+                  {h.done} of {h.total} this week
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
+
+      {notes.length > 0 && (
+        <section className="gb-notes">
+          <div className="gb-label">Notes along the way</div>
+          {notes.map((n, i) => (
+            <p key={i} className="gb-note">
+              <span>{n.date.slice(5)}</span> {n.text}
+            </p>
+          ))}
+        </section>
+      )}
     </div>
   )
 }

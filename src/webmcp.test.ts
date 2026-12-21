@@ -31,7 +31,7 @@ const page = (name: string) => data().lists.find((l) => l.name === name)!
 beforeEach(async () => {
   const s = useStore.getState()
   // An empty planner, and an undo stack with nothing left over from the test before.
-  s.replaceData({ ...data(), week: { ...data().week, days: { mon: [], tue: [], wed: [], thu: [], fri: [], weekend: [], notes: [] } }, lists: [], archive: [] })
+  s.replaceData({ ...data(), week: { ...data().week, checkins: undefined, days: { mon: [], tue: [], wed: [], thu: [], fri: [], weekend: [], notes: [] } }, lists: [], archive: [] })
   while ((await call('undo_last')).startsWith('"')) {
     /* drop actions the last test left behind */
   }
@@ -449,5 +449,20 @@ describe('assistant limits', () => {
     await expect(call('delete_page', { page: 'Goals' })).rejects.toThrow(/holds 1 goal/)
     await call('delete_page', { page: 'Goals', confirmed: true })
     expect(data().lists.some((l) => l.name === 'Goals')).toBe(false)
+  })
+})
+
+describe('close_day check-in', () => {
+  // AC-41
+  it('asks for the mood, and records it when given', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 22, 19, 0))
+    try {
+      expect(await call('close_day', {})).toMatch(/No check-in yet: ask how the day went/)
+      await call('close_day', { mood: 'ok', confirmed: true })
+      expect(data().week.checkins?.tue).toEqual({ mood: 'ok' })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
