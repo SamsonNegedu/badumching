@@ -7511,3 +7511,14 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
 /* A to-do with a fixed date shows it beside the text, red once it has passed. */
 .due-chip { flex: none; align-self: center; font-size: 12px; padding: 1px 7px; border-radius: 999px; background: var(--hover); color: var(--text); font-variant-numeric: tabular-nums; }
 .due-chip.late { color: var(--lapsed); background: color-mix(in srgb, var(--lapsed) 14%, transparent); }
+
+/* Assistant chats: switch, rename or delete past conversations from the panel menu. */
+.head-menu .chat-list { display: flex; flex-direction: column; max-height: 280px; overflow-y: auto; margin: 4px 0; padding-top: 4px; border-top: 1px solid var(--border); min-width: 260px; }
+.head-menu .chat-row { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
+.head-menu .chat-row.on { background: var(--hover); }
+.head-menu .chat-row .chat-open { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.head-menu .chat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head-menu .chat-when { flex: none; font-size: 11.5px; color: var(--muted); }
+.head-menu .chat-row .chat-act { flex: none; width: 26px; padding: 4px 0; justify-content: center; color: var(--muted); opacity: 0; }
+.head-menu .chat-row:hover .chat-act, .head-menu .chat-row:focus-within .chat-act { opacity: 1; }
+.head-menu .chat-row input { flex: 1; font: inherit; font-size: 13.5px; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--surface); color: var(--text); outline: none; }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStore } from '../store'
 import { ASK_EVENT, type ChatMessage, type LiveCallbacks, type LiveClient, type LiveStatus } from '../geminiLive'
 import { OpenAITextClient } from '../openaiText'
+import { chatTitle, chatWhen, loadChats, newChat, saveChats, type ChatStore } from '../chats'
 import { GeminiTextClient } from '../geminiTextClient'
 import { voiceModel } from '../voice'
 import { AssistantSettings } from './AssistantSettings'
@@ -96,28 +97,6 @@ function Message({ m, undoable, onUndo }: { m: ChatMessage; undoable: boolean; o
  * week. A live session hears, speaks and types, and acts on the planner through the same tools
  * the page offers agents. Typing works on its own; the microphone is a switch on top of it.
  */
-const CHAT_KEY = 'badumching.assistant.chat'
-const CHAT_MAX = 200
-
-/** The saved conversation; receipts lose their Undo, since the undo history does not survive a reload. */
-function loadChat(): ChatMessage[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(CHAT_KEY) ?? '[]') as ChatMessage[]
-    return Array.isArray(saved) ? saved.map((m) => (m.tool ? { ...m, tool: { ...m.tool, changed: false } } : m)) : []
-  } catch {
-    return []
-  }
-}
-
-function saveChat(messages: ChatMessage[]) {
-  try {
-    if (messages.length) localStorage.setItem(CHAT_KEY, JSON.stringify(messages.slice(-CHAT_MAX)))
-    else localStorage.removeItem(CHAT_KEY)
-  } catch {
-    // Storage full or blocked: the chat just isn't kept.
-  }
-}
-
 export function Assistant() {
   const open = useStore((s) => s.assistantOpen)
   const setOpen = useStore((s) => s.setAssistantOpen)
@@ -133,9 +112,12 @@ export function Assistant() {
 
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [messages, setMessages] = useState<ChatMessage[]>(loadChat)
-  // The conversation survives a reload on this device; a new session is told how it went.
-  useEffect(() => saveChat(messages), [messages])
+  // Conversations survive a reload on this device; a new session is told how the open one went.
+  const [chatStore, setChatStore] = useState<ChatStore>(() => loadChats())
+  useEffect(() => saveChats(chatStore), [chatStore])
+  const currentChat = chatStore.chats.find((c) => c.id === chatStore.current)
+  const messages = currentChat?.messages ?? []
+  const [renaming, setRenaming] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [status, setStatus] = useState<LiveStatus>('idle')
   const [micOn, setMicOn] = useState(false)
@@ -182,13 +164,15 @@ export function Assistant() {
       return null
     }
     if (clientRef.current) return clientRef.current
+    const chatId = chatStore.current
     const callbacks: LiveCallbacks = {
       onStatus: (s) => {
         setStatus(s)
         if (s === 'idle' || s === 'error') setPending(false)
       },
       onMessage: (m) => {
-        setMessages((prev) => [...prev, m])
+        // Into the chat this session belongs to, even if another was opened meanwhile.
+        setChatStore((st) => ({ ...st, chats: st.chats.map((c) => (c.id === chatId ? { ...c, messages: [...c.messages, m], updated: Date.now() } : c)) }))
         if (m.role === 'model' || m.role === 'system') setPending(false)
       },
       onModelDraft: (t) => {
@@ -255,13 +239,30 @@ export function Assistant() {
     setPending(false)
   }
 
-  /** Forget the conversation: the log here and the model's memory of it. A running microphone carries on. */
-  const clearHistory = () => {
-    const wasListening = micOn
+  /** Open another conversation: the session ends, and the next message starts one that knows this chat. */
+  const openChat = (id: string, next?: ChatStore) => {
     endSession()
-    messagesRef.current = []
-    setMessages([])
-    if (wasListening) void client()?.startMic()
+    const st = next ?? chatStore
+    messagesRef.current = st.chats.find((c) => c.id === id)?.messages ?? []
+    setChatStore({ ...st, current: id })
+  }
+
+  const startChat = () => {
+    if (!messages.length) return
+    const c = newChat()
+    openChat(c.id, { ...chatStore, chats: [c, ...chatStore.chats] })
+  }
+
+  const deleteChat = (id: string) => {
+    const rest = chatStore.chats.filter((c) => c.id !== id)
+    if (id !== chatStore.current) return setChatStore({ ...chatStore, chats: rest })
+    const next = rest.filter((c) => c.messages.length).sort((a, b) => b.updated - a.updated)[0] ?? newChat()
+    openChat(next.id, { current: next.id, chats: rest.includes(next) ? rest : [next, ...rest] })
+  }
+
+  const renameChat = (id: string, title: string) => {
+    setChatStore((st) => ({ ...st, chats: st.chats.map((c) => (c.id === id ? { ...c, title: title.trim() || undefined } : c)) }))
+    setRenaming(null)
   }
 
   const pick = (fn: () => void) => () => {
@@ -346,9 +347,36 @@ export function Assistant() {
             </button>
             {menuOpen && (
               <div className="head-menu" role="menu">
-                <button role="menuitem" disabled={empty} onClick={() => pick(clearHistory)()}>
-                  Clear conversation history
+                <button role="menuitem" disabled={!messages.length} onClick={() => pick(startChat)()}>
+                  New chat
                 </button>
+                {chatStore.chats.some((c) => c.messages.length) && (
+                  <div className="chat-list" role="group" aria-label="Chats">
+                    {chatStore.chats
+                      .filter((c) => c.messages.length)
+                      .sort((a, b) => b.updated - a.updated)
+                      .map((c) =>
+                        renaming === c.id ? (
+                          <form key={c.id} className="chat-row" onSubmit={(e) => (e.preventDefault(), renameChat(c.id, new FormData(e.currentTarget).get('t') as string))}>
+                            <input name="t" autoFocus defaultValue={chatTitle(c)} aria-label="Chat name" onBlur={(e) => renameChat(c.id, e.target.value)} onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setRenaming(null))} />
+                          </form>
+                        ) : (
+                          <div key={c.id} className={'chat-row' + (c.id === chatStore.current ? ' on' : '')}>
+                            <button role="menuitemradio" aria-checked={c.id === chatStore.current} className="chat-open" onClick={() => pick(() => c.id !== chatStore.current && openChat(c.id))()}>
+                              <span className="chat-name">{chatTitle(c)}</span>
+                              <span className="chat-when">{chatWhen(c.updated)}</span>
+                            </button>
+                            <button className="chat-act" aria-label={`Rename ${chatTitle(c)}`} title="Rename" onClick={() => setRenaming(c.id)}>
+                              ✎
+                            </button>
+                            <button className="chat-act" aria-label={`Delete ${chatTitle(c)}`} title="Delete" onClick={() => deleteChat(c.id)}>
+                              ×
+                            </button>
+                          </div>
+                        ),
+                      )}
+                  </div>
+                )}
                 <div className="menu-sep" role="separator" />
                 <button role="menuitem" onClick={pick(() => setSettingsOpen(true))}>
                   {voiceKey ? 'Voice model…' : 'Set up a voice model…'}
