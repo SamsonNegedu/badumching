@@ -539,7 +539,7 @@ function FirstRun({ name, why, board, goalId, goalLoc, setGoal, starter, firstRe
       </div>
 
       <div className="gb3-first-foot">
-        <span>Too big for one list?</span>
+        <span>Too big for one list? Start from stages:</span>
         <div className="gb-tpls">
           {(Object.keys(STARTERS) as (keyof typeof STARTERS)[]).map((k) => (
             <button key={k} className="ghost-btn" onClick={() => starter(k)}>

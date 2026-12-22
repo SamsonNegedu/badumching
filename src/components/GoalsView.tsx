@@ -3,9 +3,11 @@ import { newBlock, useStore } from '../store'
 import { goals } from '../goals'
 import { cssUrl, goalBoard } from '../board'
 import { toISODate } from '../week'
+import { GoalsRoadmap } from './GoalsRoadmap'
+import { roadmap as buildRoadmap, windowLabel } from '../roadmap'
 
 /** Every goal as a vision-board tile: cover, why, how far along. Closest to done first. Tap opens its board. */
-export function GoalsView() {
+export function GoalsView({ roadmap }: { roadmap?: boolean }) {
   const data = useStore((s) => s.data)
   const setView = useStore((s) => s.setView)
   const today = toISODate(new Date())
@@ -46,13 +48,31 @@ export function GoalsView() {
       <header className="goals-head">
         <div>
           <h1>Goals</h1>
-          {all.length > 0 && <p className="goals-summary">{summary}</p>}
+          {all.length > 0 && (
+            <p className="goals-summary">
+              {roadmap ? `${active.length} running${groups[1][1].length ? `, ${groups[1][1].length} paused` : ''} · ${windowLabel(buildRoadmap(data, today))}` : summary}
+            </p>
+          )}
         </div>
-        <button className="primary-btn small" onClick={addGoal}>
-          New goal
-        </button>
+        <div className="goals-actions">
+          {all.length > 0 && (
+            <div className="gr-switch" role="group" aria-label="Show goals as">
+              <button className={roadmap ? undefined : 'active'} aria-pressed={!roadmap} onClick={() => setView({ name: 'goals' })}>
+                Tiles
+              </button>
+              <button className={roadmap ? 'active' : undefined} aria-pressed={!!roadmap} onClick={() => setView({ name: 'goals', roadmap: true })}>
+                Roadmap
+              </button>
+            </div>
+          )}
+          <button className="primary-btn small" onClick={addGoal}>
+            New goal
+          </button>
+        </div>
       </header>
-      {all.length === 0 ? (
+      {all.length > 0 && roadmap ? (
+        <GoalsRoadmap />
+      ) : all.length === 0 ? (
         <div className="goals-empty">
           <p>What are you working toward? A certificate, a move, a degree, a race.</p>
           <button className="primary-btn" onClick={addGoal}>

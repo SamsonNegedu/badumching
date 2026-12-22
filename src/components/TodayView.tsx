@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { goalById } from '../goals'
+import { rankedGoals } from '../roadmap'
 import { plainText } from '../text'
 import { activeGoal } from '../board'
 import { checkinDue, checkinOn, checkinStreak, clockOf, leftFromYesterday, dayKeyOf, dayShare, daysAgo, missedCheckin } from '../daily'
@@ -33,7 +34,9 @@ export function TodayView() {
   const todayIso = toISODate(now)
   const missed = missedCheckin(data, todayIso)
   // Each goal with a step today, with why it matters and what it earns: the reason, where the work is.
-  const whys = [...new Set((data.week.days[day] ?? []).flatMap((it) => (it.goalId ? [it.goalId] : [])))].flatMap((id) => {
+  const rank = rankedGoals(data).map((g) => g.id)
+  const byRank = (a: string, b: string) => (rank.indexOf(a) + 1 || Infinity) - (rank.indexOf(b) + 1 || Infinity)
+  const whys = [...new Set((data.week.days[day] ?? []).flatMap((it) => (it.goalId ? [it.goalId] : [])))].sort(byRank).flatMap((id) => {
     const g = goalById(data, id)
     if (!g) return []
     const reward = g.block.children?.find((c) => c.type === 'reward' && !c.phaseId)
@@ -152,7 +155,10 @@ function CarryOver({ now, day }: { now: Date; day: Exclude<DayKey, 'notes'> }) {
 function DueToday({ day, todayIso }: { day: DayKey; todayIso: string }) {
   const data = useStore((s) => s.data)
   const { moveMany, updateBlock } = useStore.getState()
-  const due = dueOnPages(data.lists, todayIso)
+  const rank = rankedGoals(data).map((g) => g.id)
+  const at = (id?: string) => (id && rank.includes(id) ? rank.indexOf(id) : rank.length)
+  // Higher-ranked goals first; steps of no goal last.
+  const due = dueOnPages(data.lists, todayIso).sort((a, b) => at(a.block.goalId) - at(b.block.goalId))
   if (!due.length) return null
   return (
     <section className="today-due" aria-labelledby="today-due-h">

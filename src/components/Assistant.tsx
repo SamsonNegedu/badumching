@@ -204,12 +204,23 @@ export function Assistant() {
     setDraft('')
   }
 
+  const waitingAsk = useRef<string | null>(null)
+  useEffect(() => {
+    if (!voiceKey || !waitingAsk.current) return
+    const text = waitingAsk.current
+    waitingAsk.current = null
+    ask(text)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when a key arrives
+  }, [voiceKey, voiceProvider])
+
   // Other screens ask on the person's behalf (a fresh goal's "Suggest steps").
   useEffect(() => {
     const onAsk = (e: Event) => {
       const text = (e as CustomEvent<string>).detail
       if (!text) return
       setOpen(true)
+      // No key yet: the setup opens, and the question goes out once a key is saved.
+      if (!voiceKey) waitingAsk.current = text
       ask(text)
     }
     window.addEventListener(ASK_EVENT, onAsk)

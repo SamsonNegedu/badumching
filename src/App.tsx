@@ -245,7 +245,7 @@ export default function App() {
         {view.name === 'goal' && !view.roadmap && <GoalBoardView key={view.goalId} goalId={view.goalId} />}
         {view.name === 'goal' && view.roadmap && <RoadmapView key={view.goalId} goalId={view.goalId} />}
         {view.name === 'today' && <TodayView />}
-        {view.name === 'goals' && <GoalsView />}
+        {view.name === 'goals' && <GoalsView roadmap={view.roadmap} />}
         {view.name === 'settings' && <SettingsView tab={view.tab} />}
       </main>
       <FormatToolbar />

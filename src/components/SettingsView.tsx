@@ -1,3 +1,4 @@
+import { DEFAULT_GOAL_WEEK_HOURS } from '../roadmap'
 import { useEffect, useState, type ReactNode } from 'react'
 import { GOAL_MARKERS, goalMarkerOf } from '../types'
 import { goalTimeOn, type PlanDay } from '../schedule'
@@ -108,7 +109,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
 function AccountTab({ onCalendar, onVoice, onAccount }: { onCalendar: () => void; onVoice: () => void; onAccount: () => void }) {
   const sync = useSync()
   const calendar = useStore((s) => s.data.settings.calendar)
-  const voice = useStore((s) => voiceModel(s.data.settings))
+  const voice = voiceModel(useStore((s) => s.data.settings))
   const setView = useStore((s) => s.setView)
   const current = useStore((s) => s.view)
   return (
@@ -316,6 +317,21 @@ function ScheduleTab() {
               if (e.target.value === '') return setSchedule({ weekendHours: undefined })
               const n = Number(e.target.value)
               if (n >= 0 && n <= 16) setSchedule({ weekendHours: n })
+            }}
+          />
+        </Row>
+        <Row label="Hours a week for goals" hint="The roadmap's load line.">
+          <input
+            className="cap-input"
+            type="number"
+            aria-label="Hours a week for goals"
+            min={1}
+            max={80}
+            step={0.5}
+            value={settings.goalWeekHours ?? DEFAULT_GOAL_WEEK_HOURS}
+            onChange={(e) => {
+              const n = Number(e.target.value)
+              if (n >= 1 && n <= 80) setSchedule({ goalWeekHours: n === DEFAULT_GOAL_WEEK_HOURS ? undefined : n })
             }}
           />
         </Row>

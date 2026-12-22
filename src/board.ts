@@ -78,7 +78,7 @@ function walk(blocks: Block[] | undefined, fn: (b: Block) => void) {
 }
 
 /** Every to-do that names a phase, by id, from the week, the archive and every page. */
-function stepsByPhase(data: AppData): Map<string, Block[]> {
+export function stepsByPhase(data: AppData): Map<string, Block[]> {
   const out = new Map<string, Block>()
   const take = (b: Block) => {
     if (b.type === 'todo' && b.phaseId) out.set(b.id, b)

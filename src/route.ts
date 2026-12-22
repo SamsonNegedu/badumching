@@ -2,7 +2,7 @@ import type { AppData } from './types'
 import { useStore, type View } from './store'
 
 /**
- * Each view has an address: /today, /week, /goals, /goal/<id>[/roadmap], /page/<id>, /archive/<id>, /guide, /settings[/general|/schedule].
+ * Each view has an address: /today, /week, /goals[/roadmap], /goal/<id>[/roadmap], /page/<id>, /archive/<id>, /guide, /settings[/general|/schedule].
  * The address bar follows the view, back and forward move between views, and a reload or a
  * bookmark opens the same view. The root shows the week, as the app always has.
  */
@@ -44,7 +44,7 @@ export function viewToPath(view: View, data?: AppData): string {
     case 'today':
       return '/today'
     case 'goals':
-      return '/goals'
+      return view.roadmap ? '/goals/roadmap' : '/goals'
     case 'guide':
       return '/guide'
     case 'settings':
@@ -73,7 +73,7 @@ export function pathToView(path: string, data: AppData): View | undefined {
     case 'today':
       return { name: 'today' }
     case 'goals':
-      return { name: 'goals' }
+      return part === 'roadmap' ? { name: 'goals', roadmap: true } : { name: 'goals' }
     case 'guide':
       return { name: 'guide' }
     case 'settings':

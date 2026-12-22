@@ -280,6 +280,10 @@ export interface Settings {
   weekendHours?: number
   /** Goal time per day as HH:MM; '' means none that day; absent → the default (src/schedule.ts). */
   goalTimes?: Partial<Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'weekend', string>>
+  /** Hours a week for goal work, the roadmap's load line; absent → 7. */
+  goalWeekHours?: number
+  /** Goal ids, most important first; goals not listed follow in page order. */
+  goalRank?: string[]
   /** Notifications for timed items, goal time and check-in while the app is open. */
   reminders?: boolean
   /** Working hours on weekdays, HH:MM; no goal nudges inside them. */
