@@ -306,6 +306,18 @@ describe('reward board tools', () => {
     expect(kids().find((b) => b.id === step.id)?.done).toBeFalsy()
   })
 
+  it('creates a goal itself, making a Goals page when there is none', async () => {
+    useStore.setState((st) => ({ data: { ...st.data, lists: st.data.lists.filter((l) => !l.items?.some((b) => b.type === 'goal')) } }))
+    await expect(call('set_goal_target', { goal: 'Surprise', why: 'x' })).rejects.toThrow(/create_goal/)
+    const out = await call('create_goal', { name: 'Plan the surprise', why: 'Make it unforgettable', target: '2027-02-14', hours: 3 })
+    expect(out).toMatch(/new page called Goals/)
+    const page = useStore.getState().data.lists.find((l) => l.name === 'Goals')!
+    expect(page.items?.[0]).toMatchObject({ type: 'goal', target: '2027-02-14', budget: 180 })
+    await expect(call('create_goal', { name: 'plan the surprise' })).rejects.toThrow(/already a goal/)
+    await call('create_goal', { name: 'Second goal' })
+    expect(useStore.getState().data.lists.filter((l) => l.name === 'Goals')).toHaveLength(1)
+  })
+
   it('takes the weekly time in hours, and sets a reward picture', async () => {
     await call('set_goal_budget', { goal: 'Pass B1', hours: 15 })
     expect(goalsPage().budget).toBe(900)

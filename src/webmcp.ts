@@ -468,7 +468,7 @@ function resolveGoal(name: string): Goal {
   const q = name.trim().toLowerCase()
   const all = goalsOf(useStore.getState().data)
   if (!all.length) {
-    throw new ToolError('There are no goals yet. Open a page, press "Use for goals" in its header, and add Goal blocks to it (type / then Goal).')
+    throw new ToolError('There are no goals yet. Make this one with create_goal; it sets up a Goals page if there is none.')
   }
   if (!q) throw new ToolError(`Say which goal: ${all.map((g) => `"${g.label}"`).join(', ')}.`)
   const one = (hits: Goal[]) => (hits.length === 1 ? hits[0] : undefined)
@@ -1582,6 +1582,43 @@ const RAW_SPECS: ToolSpec[] = [
       const notes = goalNotes(data, g.id)
       if (notes.length) lines.push(`Recent notes: ${notes.map((n) => `${n.date} "${n.text}"`).join('; ')}`)
       return lines.join('\n')
+    },
+  },
+  {
+    name: 'create_goal',
+    description:
+      'Make a new goal, with its why, target date and weekly time if known. It goes on the goals page, and a page called Goals is made when there is none, so nothing needs setting up first. Then add stages with add_phase and steps with add_items.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'The goal, in the user\'s words.' },
+        why: { type: 'string', description: 'Why it matters to them. Optional.' },
+        target: { type: 'string', description: 'Finish by, YYYY-MM-DD. Optional.' },
+        hours: { type: 'number', description: 'Hours a week set aside. Optional.' },
+        page: { type: 'string', description: 'Which goals page, when there are several. Optional.' },
+      },
+      required: ['name'],
+    },
+    execute: ({ name, why, target, hours, page }) => {
+      const what = str(name).trim()
+      if (!what) throw new ToolError('Give the goal a name.')
+      const { data } = useStore.getState()
+      const twin = goalsOf(data).find((g) => g.name.toLowerCase() === what.toLowerCase())
+      if (twin) throw new ToolError(`There is already a goal called "${twin.label}". Use its tools (set_goal_target, add_phase, add_items) instead of making another.`)
+      const due = str(target).trim() ? dateArg(str(target).trim(), 'target') : undefined
+      const h = hours === undefined || hours === null || str(hours).trim() === '' ? undefined : Number(hours)
+      if (h !== undefined && !(h > 0 && h <= 100)) throw new ToolError('hours should be between 1 and 100.')
+      const reason = str(why).trim()
+      const store = useStore.getState()
+      const named = (n: string) => data.lists.find((l) => l.name.toLowerCase() === n.toLowerCase())
+      const home = str(page).trim() ? pageByName(str(page)) : (goalsPages(data)[0] ?? named('Goals'))
+      const goal: Block = { ...newBlock('goal', esc(what)), ...(reason ? { detail: esc(reason) } : {}), ...(due ? { target: due } : {}), ...(h ? { budget: Math.round(h * 60) } : {}) }
+      if (home) {
+        // A page holding a Goal block counts as a goals page; no marking needed.
+        store.insertBlocks({ kind: 'list', listId: home.id }, undefined, [goal], undefined, false)
+      } else store.addList('Goals', 'doc', { items: [goal], goals: true })
+      const bits = [reason && 'its why', due && `target ${due}`, h && `${h}h a week`].filter(Boolean)
+      return `Made the goal "${what}" on ${home?.name ?? 'a new page called Goals'}${bits.length ? `, with ${bits.join(', ')}` : ''}. Add stages with add_phase and steps with add_items; undo_last takes it back.`
     },
   },
   {
