@@ -7328,9 +7328,8 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
 .gb3-gem { position: relative; flex: none; width: 76px; height: 76px; padding: 0; transform: rotate(45deg); border-radius: 14px; overflow: hidden; background-size: cover; background-position: center; box-shadow: 0 0 0 2px var(--border-strong); }
 .gb3-gem.empty { background: color-mix(in srgb, var(--goal) 14%, var(--surface)); }
 .gb3-gem.empty span::before { content: '+'; position: absolute; inset: 0; display: grid; place-items: center; transform: rotate(-45deg); color: var(--muted); font-size: 22px; }
-/* The picture sits upright in the tilted diamond: drawn on a counter-turned layer large enough to fill it. */
-.gb3-gem:not(.empty) { background-size: 0 0; background-repeat: no-repeat; }
-.gb3-gem:not(.empty)::after { content: ''; position: absolute; inset: -21%; background-image: inherit; background-size: cover; background-position: center; transform: rotate(-45deg); pointer-events: none; }
+/* A reward with a picture stands upright, so the whole picture shows; the diamond is for one still to choose. */
+.gb3-gem:not(.empty) { transform: none; width: 88px; height: 88px; border-radius: 18px; background-size: cover; }
 .gb3-dest.ready .gb3-gem { box-shadow: 0 0 0 3px var(--goal), 0 0 30px color-mix(in srgb, var(--goal) 50%, transparent); }
 .gb3-gem:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .gb3-dest-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; width: 22ch; }
