@@ -1,6 +1,6 @@
 import { dueDay, dueTime, formatDue, isOverdue, withDue } from '../due'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { useStore, newBlock, type Loc } from '../store'
+import { useStore, newBlock, plannedFromDue, type Loc } from '../store'
 import { cssUrl, daysBetween, goalBoard, goalForecast, looseSteps, parentOf, pastPhaseSteps, phaseSteps, STARTERS, type Board, type Phase, type StepRef } from '../board'
 import { dayCapacity, dayLoad, formatMinutes, stripDuration, totalMinutes } from '../capacity'
 import { celebrateGoal } from '../celebration'
@@ -933,7 +933,8 @@ function PlanPill({ step, goalId, goalLoc }: { step: ReturnType<typeof phaseStep
   const moveTo = (target: Loc, parentId?: string) => {
     if (!step.parentId && !parentId) return moveBlock(step.loc, step.block.id, target)
     deleteBlock(step.loc, step.block.id, step.parentId)
-    addBlock(target, step.block.text, 'todo', parentId, { ...step.block, id: step.block.id })
+    const block = target.kind === 'day' && !parentId ? plannedFromDue(step.block, data.week.start, target.day) : step.block
+    addBlock(target, block.text, 'todo', parentId, { ...block, id: block.id })
   }
 
   return (

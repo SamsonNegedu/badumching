@@ -23,7 +23,8 @@ import type {
 } from './types'
 import { DAY_KEYS } from './types'
 import { NEAR_FULL, savedSize, storage } from './storage'
-import { earlyRollover, emptyWeek, orderDays, parseISODate, rolloverIfNeeded, stampRoutines, toISODate, trimRoutine, weekStart } from './week'
+import { dayDate, earlyRollover, emptyWeek, orderDays, parseISODate, rolloverIfNeeded, stampRoutines, toISODate, trimRoutine, weekStart } from './week'
+import { dueDay, dueTime } from './due'
 import { meetingMinutes } from './capacity'
 import { textLength } from './text'
 import { settleDone } from './order'
@@ -617,6 +618,14 @@ interface Store {
   dismissNotice(): void
 }
 
+/** A to-do landing on the day it is due at a set time gets that time as its plan, unless it has one. */
+export function plannedFromDue(block: Block, weekStart: string, day: string): Block {
+  if (block.type !== 'todo' || block.at || !block.due || !dueTime(block.due)) return block
+  const offsets = day === 'weekend' ? [5, 6] : [['mon', 'tue', 'wed', 'thu', 'fri'].indexOf(day)]
+  const onDay = offsets.some((o) => o >= 0 && toISODate(dayDate(weekStart, o)) === dueDay(block.due!))
+  return onDay ? { ...block, at: dueTime(block.due) } : block
+}
+
 export const useStore = create<Store>((set, get) => {
   // Undo history keeps whole-document snapshots. Updates share every unchanged subtree, so each is cheap.
   const HISTORY = 50
@@ -1093,7 +1102,8 @@ export const useStore = create<Store>((set, get) => {
         const byId = new Map(refs.map((r) => [r.id, r]))
         const into = linkUnder(d, to, parentId)
         const carried = moved.map((b) => {
-          const placed = into((from.get(b.id) ?? ((x: Block) => x))(b))
+          const linked = into((from.get(b.id) ?? ((x: Block) => x))(b))
+          const placed = to.kind === 'day' && !parentId ? plannedFromDue(linked, d.week.start, to.day) : linked
           const ref = byId.get(b.id)
           return patch && ref ? { ...placed, ...patch(placed, ref) } : placed
         })
@@ -1231,7 +1241,9 @@ export const useStore = create<Store>((set, get) => {
         const removed = withBlocks(d, from, rest)
         const dest = getBlocks(removed, to)
         const at = Math.min(index ?? dest.length, dest.length)
-        return withBlocks(removed, to, [...dest.slice(0, at), block, ...dest.slice(at)])
+        // A timed step placed on its own day is planned for that time.
+        const placed = to.kind === 'day' ? plannedFromDue(block, d.week.start, to.day) : block
+        return withBlocks(removed, to, [...dest.slice(0, at), placed, ...dest.slice(at)])
       }),
 
     addFolder: (name) =>

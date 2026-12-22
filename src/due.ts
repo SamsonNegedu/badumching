@@ -42,3 +42,22 @@ export function withDue(day: string, time: string): string | undefined {
   if (!day) return undefined
   return time ? `${day}T${time}` : day
 }
+
+interface Placed {
+  block: import('./types').Block
+  listId: string
+  parentId?: string
+}
+
+/** Open to-dos on pages (not yet on a day) due on the given day, earliest time first. */
+export function dueOnPages(lists: { id: string; items?: import('./types').Block[] }[], day: string): Placed[] {
+  const out: Placed[] = []
+  const walk = (blocks: import('./types').Block[], listId: string, parentId?: string) => {
+    for (const b of blocks) {
+      if (b.type === 'todo' && !b.done && b.due && dueDay(b.due) === day) out.push({ block: b, listId, parentId })
+      if (b.children?.length) walk(b.children, listId, b.id)
+    }
+  }
+  for (const l of lists) walk(l.items ?? [], l.id)
+  return out.sort((a, b) => (dueTime(a.block.due!) || '99').localeCompare(dueTime(b.block.due!) || '99'))
+}

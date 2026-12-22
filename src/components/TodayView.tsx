@@ -10,6 +10,7 @@ import { parseISODate, toISODate } from '../week'
 import type { DayKey, Mood } from '../types'
 import { TodoSection } from './TodoSection'
 import { GoalStrip } from './WeekView'
+import { dueOnPages, dueTime } from '../due'
 
 const DAY_NAME: Record<Exclude<DayKey, 'notes'>, string> = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', weekend: 'the weekend' }
 const MOODS: [Mood, string][] = [
@@ -61,6 +62,7 @@ export function TodayView() {
       ) : (
         <p className="today-empty">Next week is up already. Plan it on This Week.</p>
       )}
+      {live && <DueToday day={day} todayIso={todayIso} />}
       {live && whys.length > 0 && (
         <ul className="today-whys" aria-label="Why today's steps matter">
           {whys.map((w) => (
@@ -143,5 +145,35 @@ function CarryOver({ now, day }: { now: Date; day: Exclude<DayKey, 'notes'> }) {
         Bring {n === 1 ? 'it' : 'them'} to today
       </button>
     </div>
+  )
+}
+
+/** Steps due today that are still waiting on their goal: do one today, or tick it off. */
+function DueToday({ day, todayIso }: { day: DayKey; todayIso: string }) {
+  const data = useStore((s) => s.data)
+  const { moveMany, updateBlock } = useStore.getState()
+  const due = dueOnPages(data.lists, todayIso)
+  if (!due.length) return null
+  return (
+    <section className="today-due" aria-labelledby="today-due-h">
+      <h2 id="today-due-h">Due today</h2>
+      <ul>
+        {due.map(({ block, listId, parentId }) => {
+          const loc = { kind: 'list' as const, listId }
+          const goal = block.goalId ? goalById(data, block.goalId) : undefined
+          return (
+            <li key={block.id}>
+              <button className="today-due-check" aria-label={`Mark ${plainText(block.text)} done`} onClick={() => updateBlock(loc, block.id, { done: true }, parentId)} />
+              <span className="today-due-text">{plainText(block.text)}</span>
+              {dueTime(block.due!) && <span className="due-chip">{dueTime(block.due!)}</span>}
+              {goal && <span className="today-due-goal">{goal.name}</span>}
+              <button className="link-btn" onClick={() => moveMany([{ id: block.id, loc, parentId }], { kind: 'day', day })}>
+                Do today
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
