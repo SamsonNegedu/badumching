@@ -303,6 +303,7 @@ describe('reward board tools', () => {
     await expect(call('edit_item', { item: step.id.slice(0, 6), due: '2027-02-30' })).rejects.toThrow(/not a date/)
     await call('edit_item', { item: step.id.slice(0, 6), due: '2027-01-12' })
     expect(kids().find((b) => b.id === step.id)?.due).toBe('2027-01-12')
+    await expect(call('edit_phase', { goal: 'Pass B1', phase: 'Grammar', end: '2027-01-12T09:30' })).rejects.toThrow(/edit_item/)
     await call('edit_item', { item: step.id.slice(0, 6), due: '2027-01-12 9:30' })
     expect(kids().find((b) => b.id === step.id)?.due).toBe('2027-01-12T09:30')
     expect(kids().find((b) => b.id === step.id)?.done).toBeFalsy()

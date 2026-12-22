@@ -406,7 +406,8 @@ function describe(b: Block): string {
     b.type === 'todo' ? (b.done ? '[x]' : '[ ]') : b.type === 'bullet' ? '•' : b.type === 'number' ? '1.' : b.type === 'h1' || b.type === 'h2' ? '#' : b.type === 'image' ? '[image]' : b.type === 'table' ? '[table]' : b.type === 'goal' ? '◎' : '–'
   const { minutes, assumed } = blockMinutes(b)
   const goal = goalById(useStore.getState().data, b.goalId)
-  return `${mark} ${t}${minutes ? ` (${assumed ? '~' : ''}${formatMinutes(minutes)})` : ''}${goal ? ` [goal: ${goal.label}]` : ''}`
+  const when = `${b.at ? ` at ${b.at}` : ''}${b.due ? ` due ${b.due.replace('T', ' ')}` : ''}`
+  return `${mark} ${t}${minutes ? ` (${assumed ? '~' : ''}${formatMinutes(minutes)})` : ''}${when}${goal ? ` [goal: ${goal.label}]` : ''}`
 }
 
 /** Goal children that are steps, not its rewards or phases. */
@@ -444,6 +445,7 @@ function dueArg(v: string): string | undefined {
 function dateArg(v: string, field: string): string | undefined {
   if (v.toLowerCase() === 'none') return undefined
   if (/^\d{4}-\d{2}-\d{2}$/.test(v) && toISODate(parseISODate(v)) === v) return v
+  if (parseDue(v)) throw new ToolError(`${field} takes a day only, not a time. For a time of day, give the step a due with edit_item, such as due: "${v.replace(' ', 'T')}".`)
   throw new ToolError(`${field} "${v}" is not a date; use YYYY-MM-DD or "none".`)
 }
 
@@ -1789,7 +1791,7 @@ const RAW_SPECS: ToolSpec[] = [
   {
     name: 'edit_phase',
     description:
-      "Change one of a goal's phases: rename it, set when it runs (start and end, YYYY-MM-DD or \"none\"; the end is its deadline), or move it inside a group phase, or out of one with parent \"none\". Groups go one level deep.",
+      "Change one of a goal's phases: rename it, set when it runs (start and end, YYYY-MM-DD or \"none\"; the end is its deadline), or move it inside a group phase, or out of one with parent \"none\". Groups go one level deep. Phases run over days and take no times: for a time of day, set due on the step itself with edit_item (YYYY-MM-DDTHH:MM).",
     inputSchema: {
       type: 'object',
       properties: {
