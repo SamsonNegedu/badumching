@@ -83,7 +83,7 @@ function geminiSchema(schema: unknown): Json | undefined {
 }
 
 /** Every planner tool as a Gemini function declaration; a tool without inputs declares no parameters. */
-function functionDeclarations() {
+export function functionDeclarations() {
   return TOOL_SPECS.map((spec) => {
     const params = geminiSchema(spec.inputSchema)
     const hasProps = params?.properties && Object.keys(params.properties as Json).length > 0
@@ -304,6 +304,12 @@ export class GeminiLiveClient implements LiveClient {
     }
     this.stopPlayback()
     this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text: t }] }], turnComplete: true } })
+  }
+
+  /** Tell the open session something said elsewhere (typed in the chat), without asking it to answer. */
+  note(text: string) {
+    if (!this.ready || !this.ws) return
+    this.send({ clientContent: { turns: [{ role: 'user', parts: [{ text }] }], turnComplete: false } })
   }
 
   /** Start streaming the microphone; connects first if needed. */

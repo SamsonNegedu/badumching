@@ -134,6 +134,12 @@ export class OpenAIRealtimeClient implements LiveClient {
     this.ask(t)
   }
 
+  /** Tell the open session something said elsewhere (typed in the chat), without asking it to answer. */
+  note(text: string) {
+    if (!this.ready || !this.ws) return
+    this.send({ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] } })
+  }
+
   async startMic() {
     this.micWanted = true
     this.connect()

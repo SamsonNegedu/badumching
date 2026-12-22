@@ -19,6 +19,8 @@ vi.mock('./sync', () => ({ useSync: { getState: () => ({}), setState: () => {} }
 vi.mock('./calendar', () => ({ importWeekMeetings: async () => {} }))
 vi.mock('./components/Sidebar', () => ({ ACCENTS: [] }))
 vi.mock('./openaiLive', () => ({ OpenAIRealtimeClient: class {} }))
+vi.mock('./geminiLive', async (orig) => ({ ...(await orig<object>()), GeminiLiveClient: class {} }))
+import { GeminiTextClient } from './geminiTextClient'
 
 import type { ChatMessage, LiveCallbacks } from './geminiLive'
 import { OpenAITextClient } from './openaiText'
@@ -53,5 +55,23 @@ describe('OpenAITextClient', () => {
     const fetcher = vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({ error: { message: 'bad key' } }) })
     new OpenAITextClient('k', cb, () => [], fetcher as unknown as typeof fetch).sendText('hi')
     await vi.waitFor(() => expect(log.at(-1)?.text).toMatch(/bad key/))
+  })
+
+  it('Gemini: runs a function call, sends its response back with the id, then shows the reply', async () => {
+    const log: ChatMessage[] = []
+    const cb: LiveCallbacks = { onStatus: () => {}, onMessage: (m) => log.push(m), onModelDraft: () => {}, onUserDraft: () => {}, onMicChange: () => {} }
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(ok({ candidates: [{ content: { parts: [{ functionCall: { id: 'f1', name: 'get_goals', args: {} } }] } }] }))
+      .mockResolvedValueOnce(ok({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: 'No goals yet.' }] } }] }))
+    new GeminiTextClient('g-key', cb, () => [], fetcher as unknown as typeof fetch).sendText('Goals?')
+    await vi.waitFor(() => expect(log.at(-1)?.role).toBe('model'))
+    expect(log.map((m) => [m.role, m.role === 'model' ? m.text : ''])).toEqual([['user', ''], ['tool', ''], ['model', 'No goals yet.']])
+    const [url, init] = fetcher.mock.calls[1]
+    expect(url).toMatch(/gemini-3\.5-flash-lite:generateContent$/)
+    expect(init.headers['x-goog-api-key']).toBe('g-key')
+    const body = JSON.parse(String(init.body))
+    expect(body.contents.at(-1)).toMatchObject({ role: 'user', parts: [{ functionResponse: { id: 'f1', name: 'get_goals' } }] })
+    expect(body.contents.at(-2).parts[0].functionCall.id).toBe('f1')
   })
 })

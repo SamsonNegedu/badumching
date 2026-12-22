@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react'
+import { configDefaults } from 'vitest/config'
 import { defineConfig } from 'vite'
 
 // https://vite.dev/config/
@@ -6,6 +7,8 @@ export default defineConfig({
   // Stamped into the bundle so a device can say which build it runs (Settings shows it).
   define: { __BUILD__: JSON.stringify(new Date().toISOString()) },
   plugins: [react()],
+  // Worktree copies under .claude/ are other branches; their tests are not this checkout's.
+  test: { exclude: [...configDefaults.exclude, '.claude/**'] },
   build: {
     // Old enough that a two-year-old iPhone still parses the bundle: newer syntax is lowered
     // by esbuild, and regex features WebKit gained later are deferred to runtime.

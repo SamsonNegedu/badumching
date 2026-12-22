@@ -39,7 +39,7 @@ import { fileToDataUrl, imageFiles } from '../images'
 import { TableBlock } from './TableBlock'
 import { CalendarBlock } from './CalendarBlock'
 import { canHoldCalendar, holdsCalendar } from '../months'
-import { carryCount, repeatLabel, routineDays, WEEKDAY_KEYS } from '../week'
+import { carryCount, repeatLabel, routineDays, toISODate, WEEKDAY_KEYS } from '../week'
 import { formatMinutes, stripDuration } from '../capacity'
 import { isBlankHtml, looksLikeUrl, normalizeUrl, plainText, textLength } from '../text'
 import { parseClipboard, type Pasted } from '../paste'
@@ -1118,6 +1118,11 @@ export function BlockItem({ block, siblings, loc, parentId, footer, hideChildren
               >
                 {goal.name}
               </button>
+            )}
+            {block.type === 'todo' && block.due && (
+              <span className={'due-chip' + (!block.done && block.due < toISODate(new Date()) ? ' late' : '')} title={`Due ${block.due}`}>
+                {new Date(`${block.due}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}
+              </span>
             )}
             {block.type === 'todo' && block.min && (
               <button

@@ -7507,3 +7507,7 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
 .gb3-goal-confirm { display: flex; flex-direction: column; gap: 10px; padding: 10px; max-width: 260px; font-size: 13px; color: var(--text); white-space: normal; }
 .gb3-goal-confirm div { display: flex; justify-content: flex-end; gap: 8px; }
 .gb2-menu-pop button:has(> small) { flex-direction: column; align-items: flex-start; gap: 0; }
+
+/* A to-do with a fixed date shows it beside the text, red once it has passed. */
+.due-chip { flex: none; align-self: center; font-size: 12px; padding: 1px 7px; border-radius: 999px; background: var(--hover); color: var(--text); font-variant-numeric: tabular-nums; }
+.due-chip.late { color: var(--lapsed); background: color-mix(in srgb, var(--lapsed) 14%, transparent); }

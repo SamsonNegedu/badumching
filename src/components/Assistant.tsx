@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStore } from '../store'
-import { ASK_EVENT, GeminiLiveClient, type ChatMessage, type LiveCallbacks, type LiveClient, type LiveStatus, earlierTurns } from '../geminiLive'
+import { ASK_EVENT, type ChatMessage, type LiveCallbacks, type LiveClient, type LiveStatus } from '../geminiLive'
 import { OpenAITextClient } from '../openaiText'
+import { GeminiTextClient } from '../geminiTextClient'
 import { voiceModel } from '../voice'
 import { AssistantSettings } from './AssistantSettings'
 import { Orb, type OrbMode } from './Orb'
@@ -197,9 +198,9 @@ export function Assistant() {
       onUserDraft: setUserDraft,
       onMicChange: setMicOn,
     }
-    const earlier = earlierTurns(messagesRef.current)
-    // OpenAI: typing goes to a cheap text model; the mic opens a voice session.
-    const c = voiceProvider === 'openai' ? new OpenAITextClient(voiceKey, callbacks, () => messagesRef.current) : new GeminiLiveClient(voiceKey, callbacks, earlier)
+    // Typing goes to a cheap text model; the mic opens a voice session.
+    const history = () => messagesRef.current
+    const c = voiceProvider === 'openai' ? new OpenAITextClient(voiceKey, callbacks, history) : new GeminiTextClient(voiceKey, callbacks, history)
     clientRef.current = c
     setSession(c)
     return c
