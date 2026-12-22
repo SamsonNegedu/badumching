@@ -42,6 +42,7 @@ import { goalWeeks, moodSummary, weekNotes } from './goalReview'
 import { checkinDue, checkinOn, clockOf, dateOfDay, dayKeyOf, dayShare, goalHabits, goalNotes } from './daily'
 import { type PlanDay } from './schedule'
 import { dayCapacity, nextDayWithRoom as nextDayWithRoomFor } from './capacity'
+import { parseDue } from './due'
 import { describeBalance, goalBalance, goalById, goals as goalsOf, goalsPages, goalStats, readout, weekAlignment, weekLinks, type Goal } from './goals'
 
 /**
@@ -432,6 +433,14 @@ function goalParent(g: Goal): string | undefined {
 }
 
 /** A YYYY-MM-DD date, "none" for undefined, or a ToolError naming the field. */
+/** A to-do's due: a date, or a date and time. */
+function dueArg(v: string): string | undefined {
+  if (v.toLowerCase() === 'none') return undefined
+  const due = parseDue(v)
+  if (due) return due
+  throw new ToolError(`due "${v}" is not a date; use YYYY-MM-DD, YYYY-MM-DDTHH:MM for a time, or "none".`)
+}
+
 function dateArg(v: string, field: string): string | undefined {
   if (v.toLowerCase() === 'none') return undefined
   if (/^\d{4}-\d{2}-\d{2}$/.test(v) && toISODate(parseISODate(v)) === v) return v
@@ -797,7 +806,7 @@ function prepareAdd(a: Args, fallbackWhere = ''): Prepared {
   // On the goal's own page, an item for it goes under that goal; it reaches the week only when moved there.
   const underGoal = !!g && place.loc.kind === 'list' && place.loc.listId === g.pageId
   const dueRaw = str(a.due).trim()
-  const due = dueRaw ? dateArg(dueRaw, 'due') : undefined
+  const due = dueRaw ? dueArg(dueRaw) : undefined
   if (due && kind !== 'todo') throw new ToolError('Only a to-do takes a due date.')
   const block: Block = { ...newBlock(kind, esc(t)), ...(minutes ? { minutes } : {}), ...(g ? { goalId: g.id } : {}), ...(phase ? { phaseId: phase.id } : {}), ...(due ? { due } : {}) }
   return { loc: place.loc, parentId: underGoal ? g!.id : undefined, block, label: place.label, goalName: g?.label, underGoal, list: place.list, entryDay: place.missingEntry }
@@ -807,7 +816,7 @@ function prepareAdd(a: Args, fallbackWhere = ''): Prepared {
 const calendarPageOf = (p: Prepared): List | undefined => (p.loc.kind === 'schedule' && p.list && canHoldCalendar(p.list) ? p.list : undefined)
 
 const describeAdded = (p: Prepared) =>
-  `"${plain(p.block.text)}"${p.block.minutes ? ` (${formatMinutes(p.block.minutes)})` : ''}${p.block.due ? ` due ${p.block.due}` : ''}${p.goalName && !p.underGoal ? ` [goal: ${p.goalName}]` : ''} (id ${shortId(p.block.id)})`
+  `"${plain(p.block.text)}"${p.block.minutes ? ` (${formatMinutes(p.block.minutes)})` : ''}${p.block.due ? ` due ${p.block.due.replace('T', ' ')}` : ''}${p.goalName && !p.underGoal ? ` [goal: ${p.goalName}]` : ''} (id ${shortId(p.block.id)})`
 
 /**
  * Where `count` items land when no day or page was named: weekdays still ahead this week,
@@ -1065,7 +1074,7 @@ const RAW_SPECS: ToolSpec[] = [
               estimate: { type: 'string', description: 'How long it will take, such as 30m, 2h, or 1h30.' },
               goal: { type: 'string', description: 'A goal this item serves, by name.' },
               phase: { type: 'string', description: 'With goal: the phase of that goal the step belongs to, by name or id.' },
-              due: { type: 'string', description: 'To-dos: a fixed date it happens or is due by, YYYY-MM-DD (an exam, a submission).' },
+              due: { type: 'string', description: 'To-dos: when it happens or is due (an exam, a submission): YYYY-MM-DD, or YYYY-MM-DDTHH:MM when there is a time. Give the time whenever it is known.' },
             },
             required: ['text'],
           },
@@ -1154,7 +1163,7 @@ const RAW_SPECS: ToolSpec[] = [
         type: { type: 'string', enum: ['todo', 'bullet', 'number', 'heading', 'text'], description: 'New kind of item.' },
         estimate: { type: 'string', description: 'How long it will take, such as 30m, 2h, or 1h30; "none" clears it.' },
         repeat: { type: 'boolean', description: 'true makes a weekday to-do repeat every weekday (a routine); false stops it.' },
-        due: { type: 'string', description: 'To-dos: a fixed date it happens or is due by, YYYY-MM-DD, or "none".' },
+        due: { type: 'string', description: 'To-dos: when it happens or is due: YYYY-MM-DD, or YYYY-MM-DDTHH:MM when there is a time, or "none".' },
         goal: { type: 'string', description: 'A goal whose steps to look among first. Optional.' },
       },
       required: ['item'],
@@ -1166,7 +1175,7 @@ const RAW_SPECS: ToolSpec[] = [
       const est = str(estimate).trim()
       const dueRaw = str(due).trim()
       if (!newText && !newType && !est && !dueRaw && typeof repeat !== 'boolean') throw new ToolError('Give new text, a new type, an estimate, a due date, repeat, or a mix of them.')
-      const newDue = dueRaw ? dateArg(dueRaw, 'due') : undefined
+      const newDue = dueRaw ? dueArg(dueRaw) : undefined
       if (dueRaw && f.block.type !== 'todo') throw new ToolError('Only a to-do takes a due date. Nothing was changed.')
       // Every field is checked before anything changes, so a bad one leaves the item as it was.
       const { loc, parentId } = f.ref

@@ -7522,3 +7522,6 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
 .head-menu .chat-row .chat-act { flex: none; width: 26px; padding: 4px 0; justify-content: center; color: var(--muted); opacity: 0; }
 .head-menu .chat-row:hover .chat-act, .head-menu .chat-row:focus-within .chat-act { opacity: 1; }
 .head-menu .chat-row input { flex: 1; font: inherit; font-size: 13.5px; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--surface); color: var(--text); outline: none; }
+
+.gb2-menu-when { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.gb2-menu-date input[type='time'] { font: inherit; font-size: 13px; color: var(--text); background: none; border: 0; color-scheme: light dark; }

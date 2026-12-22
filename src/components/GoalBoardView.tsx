@@ -1,3 +1,4 @@
+import { dueDay, dueTime, formatDue, isOverdue, withDue } from '../due'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useStore, newBlock, type Loc } from '../store'
 import { cssUrl, daysBetween, goalBoard, goalForecast, looseSteps, parentOf, pastPhaseSteps, phaseSteps, STARTERS, type Board, type Phase, type StepRef } from '../board'
@@ -24,7 +25,6 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const fmtDate = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 /** Work left as people say it: minutes and hours up to a day's worth, then rounded hours. */
 const amount = (m: number) => (m >= 600 ? `${Math.round(m / 60)} hours` : formatMinutes(m))
-const fmtShort = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 const seedOf = (id: string) => [...id].reduce((n, c) => n + c.charCodeAt(0), 0)
 
 /** Ask for a picture, shrink it, hand back a data URL (sync hosts it later). */
@@ -850,7 +850,7 @@ function StepList({ steps, goalId, goalLoc, moveTo }: { steps: StepRef[]; goalId
           )}
         </button>
         <span className="gb2-step-text">{plainText(s.block.text)}</span>
-        {s.block.due && <span className={'gb3-step-due' + (!s.block.done && s.block.due < toISODate(new Date()) ? ' late' : '')}>{fmtShort(s.block.due)}</span>}
+        {s.block.due && <span className={'gb3-step-due' + (!s.block.done && isOverdue(s.block.due) ? ' late' : '')}>{formatDue(s.block.due)}</span>}
         {!s.block.done && <PlanPill step={s} goalId={goalId} goalLoc={goalLoc} />}
         {s.block.minutes ? <span className="gb2-est">{formatMinutes(s.block.minutes)}</span> : null}
         <Menu label={`Options for ${plainText(s.block.text)}`} className="gb2-icon-btn small" button="⋯">
@@ -868,7 +868,10 @@ function StepList({ steps, goalId, goalLoc, moveTo }: { steps: StepRef[]; goalId
               )}
               <label className="gb2-menu-date">
                 <span>{s.block.due ? 'Date' : 'Set a date'}</span>
-                <input type="date" value={s.block.due ?? ''} aria-label={`Date for ${plainText(s.block.text)}`} onChange={(e) => updateBlock(s.loc, s.block.id, { due: e.target.value || undefined }, s.parentId)} />
+                <span className="gb2-menu-when">
+                  <input type="date" value={s.block.due ? dueDay(s.block.due) : ''} aria-label={`Date for ${plainText(s.block.text)}`} onChange={(e) => updateBlock(s.loc, s.block.id, { due: withDue(e.target.value, s.block.due ? dueTime(s.block.due) : '') }, s.parentId)} />
+                  {s.block.due && <input type="time" value={dueTime(s.block.due)} aria-label={`Time for ${plainText(s.block.text)}`} onChange={(e) => updateBlock(s.loc, s.block.id, { due: withDue(dueDay(s.block.due!), e.target.value) }, s.parentId)} />}
+                </span>
               </label>
               <button role="menuitem" className="danger gb2-menu-last" onClick={() => (deleteBlock(s.loc, s.block.id, s.parentId), close())}>
                 Delete step
