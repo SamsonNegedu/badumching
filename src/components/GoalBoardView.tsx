@@ -1043,7 +1043,6 @@ function VisionStrip({ board, goalId, goalLoc, why }: { board: Board; goalId: st
   }
   return (
     <div className={'gb3-vision' + (empty ? ' empty' : '')}>
-      {empty && <p className="gb3-vision-lead">A line to remember when it gets hard.</p>}
       {board.vision.map((v) =>
         v.src ? (
           <figure key={v.id} className="gb3-vision-pic" style={{ backgroundImage: cssUrl(v.src) }}>
@@ -1066,7 +1065,7 @@ function VisionStrip({ board, goalId, goalLoc, why }: { board: Board; goalId: st
           setQuote('')
         }}
       >
-        <input ref={inputRef} value={quote} onChange={(e) => setQuote(e.target.value)} placeholder="Add a line that pulls you forward" aria-label="Add a line to the vision board" />
+        <input ref={inputRef} value={quote} onChange={(e) => setQuote(e.target.value)} placeholder={empty ? 'A line to remember when it gets hard' : 'Add a line that pulls you forward'} aria-label="Add a line to the vision board" />
       </form>
     </div>
   )

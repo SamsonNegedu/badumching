@@ -7,6 +7,9 @@ import { migrate, rolloverIfNeeded } from './week'
 import { defaultData, useStore } from './store'
 import { pathToView, startRouting, viewToPath } from './route'
 import { startSync } from './sync'
+import { CONSENT_PATH, consentUrl, pendingConsent } from './consent'
+import { ConsentPage } from './components/ConsentPage'
+import { supabase } from './supabase'
 
 declare global {
   interface Window {
@@ -64,6 +67,17 @@ async function retirePWA() {
 // Load saved data, upgrade its shape if needed, and run the weekly rollover
 // (archive last week, carry unfinished items into Notes) before first render.
 async function boot() {
+  // The "allow this app?" screen stands alone: the planner is not loaded or synced for it.
+  if (location.pathname === CONSENT_PATH) {
+    createRoot(document.getElementById('root')!).render(
+      <ConsentPage id={new URLSearchParams(location.search).get('authorization_id') ?? ''} />,
+    )
+    window.__appStarted = true
+    return
+  }
+  // Back from the sign-in email with an app still waiting to be allowed: finish that first.
+  const waiting = pendingConsent()
+  if (waiting && supabase && (await supabase.auth.getSession()).data.session) return location.replace(consentUrl(waiting))
   const stored = await storage.load()
   const data = rolloverIfNeeded(migrate(stored ?? defaultData()))
   // The address names the view to open; one that names nothing here falls back to the week.

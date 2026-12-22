@@ -1,12 +1,12 @@
 # Not needed to build the image; a change to any of these must not bust a layer.
-node_modules
-dist
+**/node_modules
+**/dist
 .git
 .github
 .claude
 .agents
 .playwright-mcp
-.env*
+**/.env*
 docs
 supabase
 scripts

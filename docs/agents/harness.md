@@ -32,6 +32,7 @@ Run from the repo root unless noted. Touched-files forms preferred.
 - Typecheck or build: `npm run build`
 - Unit tests (one file): `npx vitest run <file> --maxWorkers=2`
 - Full local CI: `npm run lint && npm run build && npm test` (no GitHub Actions)
+- MCP server (from `server/`): `npm run typecheck && npm test && npm run build`
 - Heavy-command limits: `--maxWorkers=2` for vitest
 
 ## Worktrees and servers

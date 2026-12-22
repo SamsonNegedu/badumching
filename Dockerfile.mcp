@@ -1,0 +1,21 @@
+# syntax=docker/dockerfile:1
+# The MCP server: bundled with the web app's planner code, so both run the same tools.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci
+COPY server/package.json server/package-lock.json server/
+RUN --mount=type=cache,target=/root/.npm npm ci --prefix server
+COPY src src
+COPY server server
+RUN npm run build --prefix server
+
+FROM node:24-alpine
+WORKDIR /app
+COPY server/package.json server/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev
+COPY --from=build /app/server/dist dist
+ENV NODE_ENV=production PORT=3000
+EXPOSE 3000
+USER node
+CMD ["node", "dist/main.js"]

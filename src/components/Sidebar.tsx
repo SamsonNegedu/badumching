@@ -7,15 +7,9 @@ import { useTodoDrop } from './TodoSection'
 import { useSync, type SyncStatus } from '../sync'
 import { applyDefaultPageCover } from '../unsplash'
 import { isEnter } from '../keys'
+import { ACCENTS } from '../accents'
 
-export const ACCENTS = [
-  { id: 'iris', color: '#5b5bd6' },
-  { id: 'teal', color: '#12a594' },
-  { id: 'green', color: '#30a46c' },
-  { id: 'amber', color: '#d97706' },
-  { id: 'rose', color: '#e93d82' },
-  { id: 'graphite', color: '#5c5c66' },
-]
+export { ACCENTS }
 
 /** True for a custom accent stored as #rrggbb (what the color input produces). */
 export const isHexColor = (v: string): boolean => /^#[0-9a-f]{6}$/i.test(v)

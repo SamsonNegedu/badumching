@@ -48,6 +48,32 @@ Out of the box everything lives in this browser's localStorage. To keep the plan
 
 Uploaded cover images show immediately on the device that picked them and are uploaded to the `covers` bucket on the next sync, so other devices get a link rather than the image data. Whatever was on the device that signs in first becomes the synced copy. After that the newest save wins, every edit uploads about a second after you stop typing, and other open devices pick it up live. API keys you paste into settings (Anthropic, Unsplash) never leave the device.
 
+## Use it from Claude or Codex (MCP server)
+
+`server/` is a small NestJS app that offers the planner's agent tools at `/mcp`. It needs cloud sync (above), and no
+AI key: Claude or Codex brings the model.
+
+1. In Supabase, run `supabase/planner_history.sql` in the SQL editor.
+2. Under Authentication → OAuth Server: turn it on, set the authorization path to `/oauth/consent`, and allow dynamic
+   client registration. Site URL must be where the web app is served.
+3. Under Authentication → Sessions, leave time-box and inactivity timeout off, so apps stay signed in.
+4. After the first CI publish, make the `badumching-mcp` package public on GitHub. Then update the Selfhostly app with
+   the current `compose.yaml`, and set `SUPABASE_URL`,
+   `SUPABASE_PUBLISHABLE_KEY`, `PUBLIC_URL` (the web app's own address; the existing tunnel route covers `/mcp`) and `TZ`
+   (for example `Europe/London`). Both services deploy together from then on.
+5. Connect, using `https://<your address>/mcp`:
+   - claude.ai, desktop and phone: Settings → Connectors → Add custom connector (add it on the web; the phone picks it up).
+   - Claude Code: `claude mcp add --transport http badumching <url>`, then `/mcp` to sign in.
+   - Codex: `codex mcp add badumching --url <url>`, then `codex mcp login badumching`.
+
+To try it locally through a tunnel: `npm run dev`, point ngrok or `cloudflared tunnel --url` at its port (5173), and
+start the server with `PUBLIC_URL` set to the tunnel address. Vite passes `/mcp` to the server on port 3000. Supabase's
+Site URL must be the tunnel address while you test the sign-in.
+
+The server holds no secret key: it reads and writes with each caller's own sign-in, so row security keeps every
+planner to its owner. Calendar meetings are as fresh as
+your last visit to the web app.
+
 ---
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.

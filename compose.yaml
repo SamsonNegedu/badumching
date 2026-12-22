@@ -21,6 +21,30 @@ services:
       timeout: 3s
       retries: 3
 
+  # The MCP server (README, "Use it from Claude or Codex"). It needs no route of its own: the web service
+  # passes /mcp to it, so both share one address.
+  # Until its settings are filled in it only answers /health.
+  badumching-mcp:
+    image: ghcr.io/samsonnegedu/badumching-mcp:${IMAGE_TAG:-latest}
+    pull_policy: always
+    restart: unless-stopped
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      TZ: ${TZ:-}
+    networks: [internal]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 10s
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:3000/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
 networks:
   internal: {}
 

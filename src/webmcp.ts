@@ -2,7 +2,7 @@ import type { Block, BlockType, DayKey, GanttTask, List, Routine, RoutineDay, Th
 import { DAY_KEYS, GOAL_MARKERS, goalMarkerOf } from './types'
 import { useSync } from './sync'
 import { newBlock, nextHue, useStore, type BlockRef, type Loc } from './store'
-import { ACCENTS } from './components/Sidebar'
+import { ACCENTS } from './accents'
 import { canStartNextWeek, carryCount, dayDate, dealAcross, formatWeekRange, formatWeekShort, isWeekend, nextWeekStart, parseISODate, repeatLabel, reviewStats, routineDays, toISODate, weekdaysAhead, weekStart } from './week'
 import {
   BEAT_KEYS,

@@ -30,6 +30,40 @@ jobs:
       - run: npm run lint
       - run: npx vitest run src
       - run: npm run build
+      - run: npm ci && npm run typecheck && npm test && npm run build
+        working-directory: server
+
+  mcp-image:
+    runs-on: ubuntu-24.04-arm
+    outputs:
+      image: ${{ steps.ref.outputs.image }}
+      tag: ${{ steps.ref.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - id: ref
+        run: |
+          echo "image=ghcr.io/${GITHUB_REPOSITORY,,}-mcp" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.mcp
+          platforms: linux/arm64
+          load: true
+          tags: ${{ steps.ref.outputs.image }}:${{ steps.ref.outputs.tag }}
+          cache-from: type=gha,scope=badumching-mcp
+          cache-to: type=gha,mode=max,scope=badumching-mcp
+      - name: Smoke-test the image
+        run: bash scripts/mcp-smoke.sh "${{ steps.ref.outputs.image }}:${{ steps.ref.outputs.tag }}"
+      - if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: github.event_name == 'push'
+        run: docker push "${{ steps.ref.outputs.image }}:${{ steps.ref.outputs.tag }}"
 
   image:
     runs-on: ubuntu-24.04-arm # the image is arm64 only, so build and smoke-test it natively
@@ -80,7 +114,7 @@ jobs:
   # Only main moves latest, and only after every job passed, so latest is always a tested build.
   publish:
     if: github.ref == 'refs/heads/main'
-    needs: [checks, image]
+    needs: [checks, image, mcp-image]
     runs-on: ubuntu-latest
     steps:
       - uses: docker/login-action@v3
@@ -90,6 +124,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Promote the tested image
         run: docker buildx imagetools create --tag "${{ needs.image.outputs.image }}:latest" "${{ needs.image.outputs.image }}:${{ needs.image.outputs.tag }}"
+      - name: Promote the tested MCP image
+        run: docker buildx imagetools create --tag "${{ needs.mcp-image.outputs.image }}:latest" "${{ needs.mcp-image.outputs.image }}:${{ needs.mcp-image.outputs.tag }}"
 
   deploy:
     if: github.ref == 'refs/heads/main' && vars.SELFHOSTLY_URL != ''

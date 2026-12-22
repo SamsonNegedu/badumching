@@ -7481,13 +7481,9 @@ button.gb-prog { background: none; border: none; padding: 0; font: inherit; colo
   .gb3-first { padding: 20px 18px 16px; }
   .gb3-first-row { grid-template-columns: minmax(0, 1fr); }
 }
-/* An empty vision strip is a card with two clear ways in, not one floating line. */
-.gb3-vision.empty { display: flex; flex-direction: column; gap: 6px; margin-top: 0; padding: 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
-.gb3-vision-lead { margin: 0 0 10px; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
-.gb3-vision.empty .gb3-vision-add { flex-direction: column; align-items: stretch; gap: 12px; }
+/* An empty vision strip is one line to write on. */
 .gb3-vision.empty .gb3-vision-add input { flex: none; width: 100%; border-bottom: 1px dashed var(--border-strong); }
 .gb3-vision.empty .gb3-vision-add input:focus { border-bottom-color: var(--accent); }
-.gb3-vision.empty .gb3-vision-add .ghost-btn { align-self: flex-start; min-height: 34px; padding: 4px 12px; font-size: 13.5px; }
 
 /* Stage labels never collide: each gets its share of the line, two lines at most. */
 .gb3-line { container-type: inline-size; }
