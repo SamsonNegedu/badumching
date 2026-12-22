@@ -62,8 +62,16 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Pushed by BuildKit, as the web image is: `docker push` of the loaded image failed with "unknown blob".
       - if: github.event_name == 'push'
-        run: docker push "${{ steps.ref.outputs.image }}:${{ steps.ref.outputs.tag }}"
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.mcp
+          platforms: linux/arm64
+          push: true
+          tags: ${{ steps.ref.outputs.image }}:${{ steps.ref.outputs.tag }}
+          cache-from: type=gha,scope=badumching-mcp
 
   image:
     runs-on: ubuntu-24.04-arm # the image is arm64 only, so build and smoke-test it natively
